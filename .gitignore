@@ -1,0 +1,30 @@
+# build output
+bin/
+obj/
+
+# local secrets / config
+appsettings.Development.json
+.env
+.env.local
+*.env
+
+# user / IDE
+*.user
+.vs/
+.idea/
+*.suo
+
+# assistant working notes (internal, not part of the project)
+memory/
+
+# large asset source bundles — kept locally; web-ready copies live in wwwroot/assets
+*.zip
+/Scholar-Arena-All-Assets/
+/assets/
+/characters/
+/tabs/
+/scholar-arena-blueprint/
+/scholar-arena-ready/
+/scholar-arena-themed/
+/scholar-arena-logo.png
+/scholar-arena-sidebar.png

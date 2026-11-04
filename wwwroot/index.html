@@ -1,0 +1,144 @@
+<!-- ════════════════════════════════════════════════════════════════
+     Scholar Arena — the main app page (the single-page app "shell").
+     This is the one HTML file you see after logging in. It lays out the
+     left sidebar, the topbar, and an empty <section> for each of the 7
+     tabs. The tabs start out mostly empty on purpose — the JS modules at
+     the bottom of this file fill them in and switch between them. No
+     framework and no build step: just plain HTML, CSS, and vanilla JS.
+     (The separate login page lives in login.html.)
+     ════════════════════════════════════════════════════════════════ -->
+<!doctype html>
+<html lang="en">
+<head>
+  <!-- Page metadata + fonts. app.css styles everything you see below. -->
+  <!-- "Press Start 2P" is the pixel/arcade font used for level numbers. -->
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Scholar Arena</title>
+  <link rel="icon" type="image/png" href="/img/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" />
+  <meta name="description" content="Scholar Arena — ETSU student assignment tracker, study tutor, and collectible companions." />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ══ SIDEBAR ══ -->
+  <!-- Left column: the brand/logo button up top, the 7 nav tabs, then the
+       campus photo pinned to the bottom. Clicking a nav button switches
+       tabs; the one with class "active" is the current tab. The data-tab
+       value on each button is how the JS knows which section to show. -->
+  <aside class="sidebar">
+    <!-- Logo button — clicking it jumps back to the Dashboard. -->
+    <button class="brand" id="brand-home" style="border:none;background:transparent;cursor:pointer;color:inherit">
+      <img src="/img/logo.png" alt="Scholar Arena" />
+      <span class="bt"><b>Scholar Arena</b><span>ETSU student workspace</span></span>
+    </button>
+    <!-- The 7 tab buttons. Each inline <svg> is just the little tab icon. -->
+    <nav class="nav" id="nav">
+      <button data-tab="dashboard" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 10.5 12 4l9 6.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-5h5v5"/></svg><span class="lbl">Dashboard</span></button>
+      <button data-tab="assignments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg><span class="lbl">Assignments</span></button>
+      <button data-tab="classes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M3 9.5 12 5l9 4.5-9 4.5-9-4.5Z"/><path d="M7 11.5V16c0 1.1 2.4 2.5 5 2.5s5-1.4 5-2.5v-4.5"/></svg><span class="lbl">My Classes</span></button>
+      <button data-tab="tutor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M12 4l1.7 4.6L18 10l-4.3 1.4L12 16l-1.7-4.6L6 10l4.3-1.4L12 4Z"/></svg><span class="lbl">Study Tutor</span></button>
+      <button data-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="5" width="16" height="16" rx="2.5"/><path d="M4 9.5h16M8 3v4M16 3v4"/></svg><span class="lbl">Calendar</span></button>
+      <button data-tab="planner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M7 3l-3 2M17 3l3 2"/></svg><span class="lbl">Study Planner</span></button>
+      <button data-tab="shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg><span class="lbl">Character Shop</span></button>
+      <button data-tab="collection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span class="lbl">My Collection</span></button>
+    </nav>
+    <!-- spacer pushes the campus image down to the bottom of the sidebar. -->
+    <div class="spacer"></div>
+    <div class="campus" aria-hidden="true"><img src="/img/campus.png" alt="" /></div>
+  </aside>
+
+  <!-- ══ MAIN ══ -->
+  <!-- Everything to the right of the sidebar: the topbar on top, then the
+       scrolling content area with the tab sections. -->
+  <div class="main-col">
+    <!-- Topbar: the collapse (hamburger) button, the page title, and on the
+         right the coin balance, level badge + XP bar, notifications bell,
+         and profile avatar. The numbers start at placeholders (0 coins,
+         Level 1) — the JS fills in the real values and wires the buttons. -->
+    <header class="topbar">
+      <button class="collapse" id="collapse" aria-label="Collapse menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="title"><h1 id="page-title">Dashboard</h1><p id="page-sub">Your classes. Your goals. One arena.</p></div>
+      <div class="right">
+        <button class="pill" id="coin-pill" title="Coin history"><span class="coin"></span><span id="coin-bal">0</span></button>
+        <button class="lvl" id="lvl-pill" title="Scholar progress">
+          <span id="lvl-badge"></span>
+          <span class="lt"><b id="lvl-num">Level 1</b><span class="bar"><i id="xp-fill" style="width:0%"></i></span></span>
+        </button>
+        <button class="iconbtn" id="bell" title="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M6 9.5a6 6 0 0 1 12 0c0 4.5 1.8 5.5 1.8 5.5H4.2S6 14 6 9.5Z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg></button>
+        <button class="avatar" id="avatar">JS</button>
+      </div>
+    </header>
+
+    <!-- Content area: one <section class="tab"> per nav tab. Only the one
+         with class "on" is visible at a time (the JS toggles that class).
+         The data-tab here matches the data-tab on the sidebar button. -->
+    <main class="content">
+      <!-- 1. DASHBOARD — the only tab with real markup written in here.
+           It shows a welcome line, a row of stat cards (#dash-stats), a
+           "getting started" card with shortcut buttons (data-goto jumps to
+           another tab), and your equipped companion (#companion). The
+           empty bits get filled in by app.js. -->
+      <!-- (class "on" = this is the tab shown first, on page load.) -->
+      <section class="tab on" data-tab="dashboard">
+        <div class="hello">Welcome back, <span id="dash-name">Scholar</span>! <div class="sub">Here's your progress and your companion.</div></div>
+        <div class="statrow" id="dash-stats"></div>
+        <div class="grid-2">
+          <div class="card" style="padding:20px">
+            <div class="sec-head"><h2>Getting started</h2></div>
+            <p style="color:var(--body);line-height:1.6;margin:0 0 16px">Your economy is live — complete schoolwork to earn XP and coins, then unlock companions in the shop. Jump into a section:</p>
+            <div style="display:flex;flex-wrap:wrap;gap:10px">
+              <button class="btn ghost" data-goto="assignments">Assignments</button>
+              <button class="btn ghost" data-goto="classes">My Classes</button>
+              <button class="btn ghost" data-goto="tutor">Study Tutor</button>
+              <button class="btn ghost" data-goto="shop">Character Shop</button>
+              <button class="btn ghost" data-goto="collection">My Collection</button>
+            </div>
+          </div>
+          <div class="card companion" id="companion"></div>
+        </div>
+      </section>
+
+      <!-- 2-7: the other six tabs. They're intentionally empty here — each
+           one's matching JS module (assignments.js, classes.js, etc.) builds
+           its contents when you open the tab. To add markup to a tab, do it
+           from its JS module, not by hand here. -->
+      <section class="tab" data-tab="assignments"></section>
+      <section class="tab" data-tab="classes"></section>
+      <section class="tab" data-tab="tutor"></section>
+      <section class="tab" data-tab="calendar"></section>
+      <section class="tab" data-tab="planner"></section>
+      <section class="tab" data-tab="shop"></section>
+      <section class="tab" data-tab="collection"></section>
+    </main>
+  </div>
+
+  <!-- Popovers: the little floating panels that drop down from the topbar.
+       They stay hidden (class "hidden") until the JS opens them — the
+       profile menu (avatar), coin history, XP details, and the bell's
+       notifications list. The JS fills each one's contents. -->
+  <div class="pop menu hidden" id="menu-profile"></div>
+  <div class="pop hidden" id="pop-coins"></div>
+  <div class="pop hidden" id="pop-xp"></div>
+  <div class="pop hidden" id="pop-bell"></div>
+</div>
+<!-- Toasts: the small pop-up messages (e.g. "+10 coins") appear in here. -->
+<div class="toast-wrap" id="toasts"></div>
+
+<!-- Scripts, loaded in order. app.js is the core (shared state, tab
+     switching, topbar, toasts) and MUST load first; the rest are the
+     per-tab modules and each depends on app.js already being set up. -->
+<script src="/js/app.js"></script>
+<script src="/js/assignments.js"></script>
+<script src="/js/classes.js"></script>
+<script src="/js/tutor.js"></script>
+<script src="/js/calendar.js"></script>
+<script src="/js/planner.js"></script>
+<script src="/js/shop.js"></script>
+<script src="/js/collection.js"></script>
+</body>
+</html>
