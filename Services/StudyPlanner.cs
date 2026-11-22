@@ -6,7 +6,7 @@ namespace ScholarArena.Services;
 /// <summary>
 /// Deterministic, offline planner: respects weekly availability, recurring class
 /// meetings, existing calendar events, deadlines, and per-assignment estimated effort.
-/// It does not need an AI API key, and suggestions are only saved on user approval.
+/// Suggestions are only saved when the student accepts them.
 /// </summary>
 public static class StudyPlanner
 {
@@ -90,6 +90,10 @@ public static class StudyPlanner
         };
     }
 
+    // workload 3 is normal, lower gets less time and higher gets more
+    public static int WeightByWorkload(int minutes, int workload) =>
+        (int)Math.Round(minutes * (0.5 + Math.Clamp(workload, 1, 5) / 6.0) / 5.0) * 5;
+
     private sealed class WorkItem
     {
         public Assignment A { get; init; } = null!;
@@ -115,7 +119,8 @@ public static class StudyPlanner
                 {
                     A = a, Deadline = hasDeadline ? deadline : null,
                     DueMinute = a.DueTime is null || !Time(a.DueTime, out _) ? 1439 : minute,
-                    Left = a.EstimatedMinutes <= 0 ? Math.Max(60, (a.Subtasks?.Count(s => !s.Done) ?? 0) * 30) : a.EstimatedMinutes
+                    Left = WeightByWorkload(a.EstimatedMinutes <= 0 ? Math.Max(60, (a.Subtasks?.Count(s => !s.Done) ?? 0) * 30) : a.EstimatedMinutes,
+                        classes.FirstOrDefault(c => !c.Archived && string.Equals(c.Name, a.Class, StringComparison.OrdinalIgnoreCase))?.Workload ?? 3)
                 };
             }).ToList();
         // Already-saved planner sessions count against workload, so regeneration does not repeat them.
@@ -141,8 +146,10 @@ public static class StudyPlanner
                 // 5-minute search increments ensure free gaps aren't missed.
                 for (var begin = from; begin + 30 <= until && countForDay < 3 && plan.Count < limit; begin += 5)
                 {
+                    // Overdue work (deadline before `day`, whether that happened before
+                    // this plan started or partway through it) stays eligible so it keeps
+                    // getting suggested until it's done, not dropped once its due date passes.
                     var eligible = tasks.Where(t => t.Left > 0 &&
-                        (t.Deadline is null || t.Deadline.Value >= day || t.Deadline.Value < first) &&
                         (t.Deadline != day || begin + 30 <= t.DueMinute)).ToList();
                     if (eligible.Count == 0) break;
                     var task = eligible.OrderBy(t => t.Deadline is null ? 9999 :

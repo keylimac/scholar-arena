@@ -3,9 +3,6 @@ using ScholarArena.Models;
 
 namespace ScholarArena.Services;
 
-// Per-student assignments in MongoDB. Completion rewards are handled by the
-// endpoint via GameStore (idempotent on the assignment id), so re-completing a
-// reopened assignment never pays twice.
 public sealed class AssignmentStore
 {
     private readonly IMongoCollection<Assignment> _col;
@@ -29,7 +26,6 @@ public sealed class AssignmentStore
         catch (Exception e) { Enabled = false; _col = null!; log.LogWarning(e, "AssignmentStore init failed."); }
     }
 
-    /// <summary>All of a student's assignments, soonest due first (undated ones sort first).</summary>
     public async Task<List<Assignment>> ListAsync(string email, CancellationToken ct = default)
     {
         email = UserStore.Normalize(email);
@@ -37,11 +33,9 @@ public sealed class AssignmentStore
             .SortBy(a => a.Due).ThenBy(a => a.DueTime).ToListAsync(ct);
     }
 
-    /// <summary>One assignment by id, scoped to its owner (null if it isn't theirs / doesn't exist).</summary>
     public Task<Assignment?> GetAsync(string email, string id, CancellationToken ct = default) =>
         _col.Find(a => a.Email == UserStore.Normalize(email) && a.Id == id).FirstOrDefaultAsync(ct)!;
 
-    /// <summary>Creates a new "active" assignment from the client's DTO, trimming/cleaning the fields.</summary>
     public async Task<Assignment> CreateAsync(string email, AssignmentDto d, CancellationToken ct = default)
     {
         var a = new Assignment
@@ -50,34 +44,35 @@ public sealed class AssignmentStore
             Title = (d.Title ?? "").Trim(),
             Class = (d.Class ?? "").Trim(),
             Due = Blank(d.Due), DueTime = Blank(d.DueTime),
-            Description = (d.Description ?? "").Trim(), EstimatedMinutes = Math.Clamp(d.EstimatedMinutes ?? 60, 30, 1200),
+            Description = (d.Description ?? "").Trim(),
             Subtasks = CleanSubtasks(d.Subtasks),
             Reminder = string.IsNullOrWhiteSpace(d.Reminder) ? "none" : d.Reminder!.Trim(),
+            EstimatedMinutes = Minutes(d.EstimatedMinutes) ?? 60,
+            Importance = Level(d.Importance) ?? 2,
             Status = "active",
         };
         await _col.InsertOneAsync(a, cancellationToken: ct);
         return a;
     }
 
-    /// <summary>Overwrites an assignment's editable fields; returns the updated doc, or null if not found. Does NOT touch status/reward.</summary>
     public async Task<Assignment?> UpdateAsync(string email, string id, AssignmentDto d, CancellationToken ct = default)
     {
         email = UserStore.Normalize(email);
-        var upd = Builders<Assignment>.Update
+        UpdateDefinition<Assignment> upd = Builders<Assignment>.Update
             .Set(a => a.Title, (d.Title ?? "").Trim())
             .Set(a => a.Class, (d.Class ?? "").Trim())
             .Set(a => a.Due, Blank(d.Due))
             .Set(a => a.DueTime, Blank(d.DueTime))
             .Set(a => a.Description, (d.Description ?? "").Trim())
-            .Set(a => a.EstimatedMinutes, Math.Clamp(d.EstimatedMinutes ?? 60, 30, 1200))
             .Set(a => a.Subtasks, CleanSubtasks(d.Subtasks))
             .Set(a => a.Reminder, string.IsNullOrWhiteSpace(d.Reminder) ? "none" : d.Reminder!.Trim());
+        if (Minutes(d.EstimatedMinutes) is int m) upd = upd.Set(a => a.EstimatedMinutes, m);
+        if (Level(d.Importance) is int lvl) upd = upd.Set(a => a.Importance, lvl);
         return await _col.FindOneAndUpdateAsync<Assignment>(
             a => a.Email == email && a.Id == id, upd,
             new FindOneAndUpdateOptions<Assignment> { ReturnDocument = ReturnDocument.After }, ct);
     }
 
-    /// <summary>Deletes an assignment. Returns true if a row was actually removed.</summary>
     public async Task<bool> DeleteAsync(string email, string id, CancellationToken ct = default)
     {
         email = UserStore.Normalize(email);
@@ -85,11 +80,6 @@ public sealed class AssignmentStore
         return r.DeletedCount > 0;
     }
 
-    /// <summary>
-    /// Flips completed/active and stamps CompletedAt. The /complete endpoint calls
-    /// this then awards via GameStore — the reward (not this method) is what's
-    /// idempotent, so toggling status back and forth never re-pays.
-    /// </summary>
     public async Task<Assignment?> SetStatusAsync(string email, string id, bool complete, CancellationToken ct = default)
     {
         email = UserStore.Normalize(email);
@@ -101,7 +91,6 @@ public sealed class AssignmentStore
             new FindOneAndUpdateOptions<Assignment> { ReturnDocument = ReturnDocument.After }, ct);
     }
 
-    /// <summary>Copies an assignment into a fresh "(copy)" one (new id, subtasks reset to not-done, active status).</summary>
     public async Task<Assignment?> DuplicateAsync(string email, string id, CancellationToken ct = default)
     {
         var src = await GetAsync(email, id, ct);
@@ -109,17 +98,20 @@ public sealed class AssignmentStore
         var copy = new Assignment
         {
             Email = src.Email, Title = src.Title + " (copy)", Class = src.Class,
-            Due = src.Due, DueTime = src.DueTime, Description = src.Description, EstimatedMinutes = src.EstimatedMinutes,
+            Due = src.Due, DueTime = src.DueTime, Description = src.Description,
             Subtasks = src.Subtasks.Select(s => new Subtask { Text = s.Text, Done = false }).ToList(),
-            Reminder = src.Reminder, Status = "active",
+            Reminder = src.Reminder, EstimatedMinutes = src.EstimatedMinutes, Importance = src.Importance, Status = "active",
         };
         await _col.InsertOneAsync(copy, cancellationToken: ct);
         return copy;
     }
 
-    // Empty/whitespace → null (so we store a real absent value, not "").
+    // 15 min to 10 hours
+    private static int? Minutes(int? m) => m is null ? null : Math.Clamp(m.Value, 15, 600);
+
+    private static int? Level(int? v) => v is null ? null : Math.Clamp(v.Value, 1, 3);
+
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
-    // Drops blank subtasks and makes sure every one has a stable id.
     private static List<Subtask> CleanSubtasks(List<Subtask>? subs) =>
         (subs ?? new()).Where(s => !string.IsNullOrWhiteSpace(s.Text))
             .Select(s => new Subtask { Id = string.IsNullOrEmpty(s.Id) ? Guid.NewGuid().ToString("N") : s.Id, Text = s.Text.Trim(), Done = s.Done })

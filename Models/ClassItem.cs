@@ -2,12 +2,6 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace ScholarArena.Models;
 
-// The class data model. A ClassItem is one course a student is taking; its notes,
-// resources, and grade items are embedded lists (not separate collections), so a
-// class loads in a single document. ClassStore handles persistence; ClassDto is the
-// shape the browser sends. Each embedded item carries its own id for client editing.
-
-// A free-form note attached to a class. UpdatedAt is bumped on every save.
 public class Note
 {
     [BsonElement("id")] public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -24,9 +18,7 @@ public class Resource
     [BsonElement("url")] public string Url { get; set; } = "";
 }
 
-// One graded item (an exam, a homework, etc.). Score/Max give the raw grade;
-// Weight is how much it counts toward the final grade. Max defaults to 100 and
-// Weight to 1 so grade math never divides by zero (enforced in ClassStore).
+// Max/Weight default to 100/1 so grade math never divides by zero
 public class GradeItem
 {
     [BsonElement("id")] public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -37,7 +29,6 @@ public class GradeItem
     [BsonElement("weight")] public double Weight { get; set; } = 1;
 }
 
-// A course the student is taking, with its notes/resources/grades embedded inline.
 public class ClassItem
 {
     [BsonId]
@@ -50,9 +41,10 @@ public class ClassItem
     [BsonElement("color")] public string Color { get; set; } = "#2F7DC4";
     [BsonElement("instructor")] public string Instructor { get; set; } = "";
     [BsonElement("location")] public string Location { get; set; } = "";
-    [BsonElement("days")] public List<string> Days { get; set; } = new();   // Mon,Tue,…
+    [BsonElement("days")] public List<string> Days { get; set; } = new();   // Mon,Tue,...
     [BsonElement("start")] public string? Start { get; set; }               // HH:mm
     [BsonElement("end")] public string? End { get; set; }
+    [BsonElement("workload")] public int Workload { get; set; } = 3;      // 1-5
     [BsonElement("archived")] public bool Archived { get; set; }
     [BsonElement("notes")] public List<Note> Notes { get; set; } = new();
     [BsonElement("resources")] public List<Resource> Resources { get; set; } = new();
@@ -62,4 +54,4 @@ public class ClassItem
 
 public record ClassDto(string? Name, string? Code, string? Color, string? Instructor, string? Location,
     List<string>? Days, string? Start, string? End, bool? Archived,
-    List<Note>? Notes, List<Resource>? Resources, List<GradeItem>? Grades);
+    List<Note>? Notes, List<Resource>? Resources, List<GradeItem>? Grades, int? Workload = null);

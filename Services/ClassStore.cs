@@ -3,9 +3,6 @@ using ScholarArena.Models;
 
 namespace ScholarArena.Services;
 
-// Per-student classes in MongoDB. Notes, resources, and grades are embedded in
-// the class document; a full update (PUT) replaces the editable fields so the
-// client can manage those lists simply.
 public sealed class ClassStore
 {
     private readonly IMongoCollection<ClassItem> _col;
@@ -28,18 +25,15 @@ public sealed class ClassStore
         catch (Exception e) { Enabled = false; _col = null!; log.LogWarning(e, "ClassStore init failed."); }
     }
 
-    /// <summary>All of a student's classes, sorted by name.</summary>
     public async Task<List<ClassItem>> ListAsync(string email, CancellationToken ct = default)
     {
         email = UserStore.Normalize(email);
         return await _col.Find(c => c.Email == email).SortBy(c => c.Name).ToListAsync(ct);
     }
 
-    /// <summary>One class by id, scoped to its owner (null if not theirs / missing).</summary>
     public Task<ClassItem?> GetAsync(string email, string id, CancellationToken ct = default) =>
         _col.Find(c => c.Email == UserStore.Normalize(email) && c.Id == id).FirstOrDefaultAsync(ct)!;
 
-    /// <summary>Creates a class from the DTO (meeting info only; notes/resources/grades start empty and are added via Update).</summary>
     public async Task<ClassItem> CreateAsync(string email, ClassDto d, CancellationToken ct = default)
     {
         var c = new ClassItem
@@ -49,16 +43,12 @@ public sealed class ClassStore
             Color = string.IsNullOrWhiteSpace(d.Color) ? "#2F7DC4" : d.Color!.Trim(),
             Instructor = (d.Instructor ?? "").Trim(), Location = (d.Location ?? "").Trim(),
             Days = d.Days ?? new(), Start = Blank(d.Start), End = Blank(d.End),
+            Workload = Math.Clamp(d.Workload ?? 3, 1, 5),
         };
         await _col.InsertOneAsync(c, cancellationToken: ct);
         return c;
     }
 
-    /// <summary>
-    /// Full update: replaces the editable fields AND the whole notes/resources/grades
-    /// lists with what the client sent. The client always posts the complete lists, so
-    /// there's no separate "add one note" endpoint — simpler, if a bit chattier.
-    /// </summary>
     public async Task<ClassItem?> UpdateAsync(string email, string id, ClassDto d, CancellationToken ct = default)
     {
         email = UserStore.Normalize(email);
@@ -74,11 +64,11 @@ public sealed class ClassStore
             .Set(c => c.Notes, CleanNotes(d.Notes))
             .Set(c => c.Resources, CleanRes(d.Resources))
             .Set(c => c.Grades, CleanGrades(d.Grades));
+        if (d.Workload is int w) u = u.Set(c => c.Workload, Math.Clamp(w, 1, 5));
         return await _col.FindOneAndUpdateAsync<ClassItem>(c => c.Email == email && c.Id == id, u,
             new FindOneAndUpdateOptions<ClassItem> { ReturnDocument = ReturnDocument.After }, ct);
     }
 
-    /// <summary>Deletes a class. Returns true if a row was actually removed.</summary>
     public async Task<bool> DeleteAsync(string email, string id, CancellationToken ct = default)
     {
         email = UserStore.Normalize(email);
@@ -86,9 +76,6 @@ public sealed class ClassStore
         return r.DeletedCount > 0;
     }
 
-    // The Clean* helpers sanitize each embedded list before we save: trim text,
-    // drop empty rows, give every item a stable id, and backfill sane defaults
-    // (e.g. a grade's Max defaults to 100, Weight to 1) so later math never divides by zero.
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     private static List<Note> CleanNotes(List<Note>? n) => (n ?? new())
         .Select(x => new Note { Id = Id(x.Id), Title = (x.Title ?? "").Trim(), Body = x.Body ?? "", UpdatedAt = DateTime.UtcNow }).ToList();
