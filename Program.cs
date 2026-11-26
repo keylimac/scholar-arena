@@ -567,6 +567,60 @@ app.MapDelete("/api/classes/{id}", async (HttpContext ctx, string id, ClassStore
     return ok ? Results.Json(new { ok = true }) : Results.Json(new { error = "Not found." }, statusCode: 404);
 });
 
+// ── schedule upload (R05): parse → preview → confirm ──
+// Called by the "Import schedule" button in classes.js. The browser reads the
+// .csv/.ics file as text and posts it here. Preview never writes to the database;
+// the student reviews/edits the rows, then confirms with POST /api/classes/import.
+
+// POST /api/classes/import/preview — { fileName, content } → { rows, errors }.
+// Rows already in the student's classes come back with duplicate = true.
+app.MapPost("/api/classes/import/preview", async (HttpContext ctx, SchedulePreviewRequest body, ClassStore store, CancellationToken ct) =>
+{
+    if (!store.Enabled) return Results.Json(new { error = "Storage unavailable." }, statusCode: 503);
+    var who = Student(ctx); if (who is null) return Results.Json(new { error = "Not signed in." }, statusCode: 401);
+    var parsed = ScheduleImporter.Parse(body.FileName, body.Content);
+    if (parsed.Rows.Count == 0)
+        return Results.Json(new { error = parsed.Errors.FirstOrDefault() ?? "No classes were found in the file.", errors = parsed.Errors }, statusCode: 400);
+    ScheduleImporter.MarkDuplicates(parsed.Rows, await store.ListAsync(who, ct));
+    return Results.Json(new { rows = parsed.Rows, errors = parsed.Errors });
+});
+
+// POST /api/classes/import — { classes: [rows from the preview] } → { created, skipped }.
+// Rows are re-validated server-side; ones that already exist are skipped, not duplicated.
+app.MapPost("/api/classes/import", async (HttpContext ctx, ScheduleImportRequest body, ClassStore store, CancellationToken ct) =>
+{
+    if (!store.Enabled) return Results.Json(new { error = "Storage unavailable." }, statusCode: 503);
+    var who = Student(ctx); if (who is null) return Results.Json(new { error = "Not signed in." }, statusCode: 401);
+    if (body.Classes is null || body.Classes.Count == 0)
+        return Results.Json(new { error = "Choose at least one class to import." }, statusCode: 400);
+    if (body.Classes.Count > ScheduleImporter.MaxRows)
+        return Results.Json(new { error = $"Import at most {ScheduleImporter.MaxRows} classes at a time." }, statusCode: 400);
+    var (toCreate, skipped) = ScheduleImporter.PlanImport(body.Classes, await store.ListAsync(who, ct));
+    var created = new List<ClassItem>();
+    foreach (var dto in toCreate) created.Add(await store.CreateAsync(who, dto, ct));
+    return Results.Json(new { created, skipped });
+});
+
+// ── dashboard ──
+// GET /api/dashboard?localNow=yyyy-MM-ddTHH:mm&days=7 — upcoming class meetings,
+// due/overdue assignments and study sessions, aggregated by DashboardBuilder.
+// The browser sends its local time because the server doesn't know the student's time zone.
+app.MapGet("/api/dashboard", async (HttpContext ctx, string? localNow, int? days,
+    ClassStore classes, AssignmentStore assignments, EventStore events, CancellationToken ct) =>
+{
+    var who = Student(ctx); if (who is null) return Results.Json(new { error = "Not signed in." }, statusCode: 401);
+    if (!classes.Enabled || !assignments.Enabled || !events.Enabled)
+        return Results.Json(new { error = "Storage unavailable." }, statusCode: 503);
+    if (!DateTime.TryParseExact(localNow, "yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.None, out var now))
+        return Results.Json(new { error = "localNow (yyyy-MM-ddTHH:mm) is required." }, statusCode: 400);
+    if (days is < 1 or > DashboardBuilder.MaxDays)
+        return Results.Json(new { error = $"days must be 1–{DashboardBuilder.MaxDays}." }, statusCode: 400);
+    var vm = DashboardBuilder.Build(now, days ?? DashboardBuilder.DefaultDays,
+        await classes.ListAsync(who, ct), await assignments.ListAsync(who, ct), await events.ListAsync(who, ct));
+    return Results.Json(vm);
+});
+
 // ── study: reward-earning actions (server enforces thresholds + daily limits) ──
 // These are called by the study tools (tutor.js). The browser can only *ask* for
 // a reward; GameStore decides whether to grant it (daily limits, idempotency).

@@ -50,14 +50,16 @@
       .sort(function (a, b) { return (a.start || "").localeCompare(b.start || ""); });
 
     root.innerHTML =
-      '<div class="sec-head"><h2>My Classes</h2>' +
-      '<button class="btn" id="c-add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>Add class</button></div>' +
+      '<div class="sec-head"><h2>My Classes</h2><div class="sec-actions">' +
+      '<button class="btn ghost" id="c-import" title="Create classes from a .csv or .ics schedule file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>Import schedule</button>' +
+      '<button class="btn" id="c-add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>Add class</button></div></div>' +
       (active.length ? '<div class="class-grid">' + active.map(cardHtml).join("") + "</div>" : emptyHtml()) +
       (archived.length ? '<div class="sec-head" style="margin:26px 0 12px"><h2 style="font-size:15px;color:var(--muted)">Archived</h2></div><div class="class-grid">' + archived.map(cardHtml).join("") + "</div>" : "") +
       '<div class="sched"><div class="sec-head" style="margin-bottom:12px"><h2 style="font-size:16px">Today\'s schedule</h2>' +
         '<button class="btn ghost" data-goto="calendar">View full calendar</button></div>' +
         (todays.length ? todays.map(schedHtml).join("") : '<div class="minirow" style="color:var(--muted)">No classes meet today.</div>') + "</div>";
     $("#c-add").onclick = function () { openForm(null); };
+    $("#c-import").onclick = pickScheduleFile;
     root.querySelectorAll("[data-card]").forEach(function (el) {
       el.onclick = function (e) {
         if (e.target.closest("[data-ck]")) { e.stopPropagation(); openMenu(e.target.closest("[data-ck]"), getClass(el.getAttribute("data-card"))); return; }
@@ -285,6 +287,83 @@
     var t = m.querySelector("#cf-name"); if (t) setTimeout(function () { t.focus(); }, 40);
   }
   function applyForm(c, m, picked) { c.color = picked.color; c.days = picked.days; }
+
+  // ── schedule import (R05) ──
+  // "Import schedule" → pick a .csv/.ics file → the server parses it into a preview (nothing is
+  // saved yet) → the student unticks/edits rows → "Import" creates the classes. Rows that already
+  // exist come back flagged as duplicates and start unticked; the server re-checks on import anyway.
+  var MAX_SCHEDULE_BYTES = 200000; // keep in sync with ScheduleImporter.MaxFileChars
+  function pickScheduleFile() {
+    var input = document.createElement("input");
+    input.type = "file"; input.accept = ".csv,.ics,text/csv,text/calendar";
+    input.onchange = async function () {
+      var f = input.files && input.files[0]; if (!f) return;
+      if (!/\.(csv|ics)$/i.test(f.name)) { SA.toast("Upload a .csv or .ics schedule file.", "bad"); return; }
+      if (f.size > MAX_SCHEDULE_BYTES) { SA.toast("That file is too large (limit 200 KB).", "bad"); return; }
+      var text; try { text = await f.text(); } catch (_) { SA.toast("Couldn't read that file.", "bad"); return; }
+      var r = await SA.api("/api/classes/import/preview", { method: "POST", body: { fileName: f.name, content: text } });
+      if (!r.ok) { SA.toast((r.data && r.data.error) || "Couldn't read that schedule.", "bad"); return; }
+      openImportPreview(f.name, r.data.rows || [], r.data.errors || []);
+    };
+    input.click();
+  }
+  function openImportPreview(fileName, rows, errors) {
+    var newCount = rows.filter(function (x) { return !x.duplicate; }).length;
+    var body =
+      '<p class="imp-note">Found <b>' + rows.length + "</b> class" + (rows.length === 1 ? "" : "es") + " in <b>" + esc(fileName) + "</b>. " +
+      "Review and fix anything below, untick classes you don't want, then import.</p>" +
+      (errors.length ? '<div class="imp-errors"><b>Skipped lines</b><ul>' + errors.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul></div>" : "") +
+      '<div class="imp-list">' + rows.map(function (x, i) {
+        return '<div class="imp-row' + (x.duplicate ? " dup" : "") + '" data-i="' + i + '">' +
+          '<label class="imp-pick"><input type="checkbox" data-f="pick"' + (x.duplicate ? "" : " checked") + "/>" +
+            (x.duplicate ? '<span class="tag">Already added</span>' : "") + "</label>" +
+          '<div class="imp-grid">' +
+            fld("full", "Name", '<input data-f="name" value="' + esc(x.name) + '"/>') +
+            fld("", "Code", '<input data-f="code" value="' + esc(x.code) + '"/>') +
+            fld("", "Days", '<input data-f="days" value="' + esc((x.days || []).join("/")) + '" placeholder="Mon/Wed/Fri"/>') +
+            fld("", "Start", '<input type="time" data-f="start" value="' + esc(x.start || "") + '"/>') +
+            fld("", "End", '<input type="time" data-f="end" value="' + esc(x.end || "") + '"/>') +
+            fld("", "Instructor", '<input data-f="instructor" value="' + esc(x.instructor) + '"/>') +
+            fld("", "Location", '<input data-f="location" value="' + esc(x.location) + '"/>') +
+          "</div></div>";
+      }).join("") + "</div>";
+    var m = modalShell("Import schedule", body,
+      '<button class="btn ghost" data-cancel>Cancel</button><button class="btn" id="imp-go">Import ' + newCount + " class" + (newCount === 1 ? "" : "es") + "</button>");
+    m.classList.add("modal-wide");
+    openModal(m);
+    m.querySelector("[data-cancel]").onclick = closeModal;
+    var go = m.querySelector("#imp-go");
+    function picked() { return m.querySelectorAll('.imp-row [data-f="pick"]:checked').length; }
+    m.querySelector(".imp-list").addEventListener("change", function () { var n = picked(); go.textContent = "Import " + n + " class" + (n === 1 ? "" : "es"); go.disabled = n === 0; });
+    go.disabled = newCount === 0;
+    go.onclick = async function () {
+      var out = [];
+      m.querySelectorAll(".imp-row").forEach(function (rowEl) {
+        if (!rowEl.querySelector('[data-f="pick"]').checked) return;
+        var src = rows[+rowEl.getAttribute("data-i")];
+        function v(f) { return rowEl.querySelector('[data-f="' + f + '"]').value.trim(); }
+        out.push({ name: v("name"), code: v("code"), days: parseDays(v("days")), start: v("start"), end: v("end"),
+          instructor: v("instructor"), location: v("location"), workload: src.workload || 3 });
+      });
+      if (!out.length) return;
+      go.disabled = true; go.textContent = "Importing…";
+      var r = await SA.api("/api/classes/import", { method: "POST", body: { classes: out } });
+      if (!r.ok) { SA.toast((r.data && r.data.error) || "Couldn't import.", "bad"); go.disabled = false; go.textContent = "Try again"; return; }
+      var made = (r.data.created || []).length, skipped = r.data.skipped || [];
+      SA.toast("Imported " + made + " class" + (made === 1 ? "" : "es") + (skipped.length ? " · skipped " + skipped.length : "") + ".", made ? "good" : "bad");
+      skipped.slice(0, 3).forEach(function (s, i) { setTimeout(function () { SA.toast(s.name + ": " + s.reason, "bad"); }, 500 * (i + 1)); });
+      closeModal(); view.mode = "list"; await loadAll(); route();
+    };
+  }
+  // "Mon/Wed", "mon, wed", "Monday Wednesday" → ["Mon","Wed"] (in week order).
+  function parseDays(text) {
+    var out = [];
+    (text || "").split(/[^A-Za-z]+/).forEach(function (t) {
+      var d = DAYS.filter(function (x) { return t.length >= 2 && x.toLowerCase().indexOf(t.slice(0, 3).toLowerCase()) === 0; })[0];
+      if (d && out.indexOf(d) < 0) out.push(d);
+    });
+    return DAYS.filter(function (d) { return out.indexOf(d) >= 0; });
+  }
 
   // ── kebab menu ──
   // The Edit/Archive/Delete popup off a card's "⋮". Same floating-menu pattern as the

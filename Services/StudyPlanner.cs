@@ -79,7 +79,7 @@ public static class StudyPlanner
 
     private static bool Overlap(int start, int end, int a, int b) => start < b + 10 && end > a - 10;
 
-    private static bool Occurs(CalEvent e, DateOnly date)
+    public static bool Occurs(CalEvent e, DateOnly date)
     {
         if (!Date(e.Date, out var first) || date < first) return false;
         return e.Repeat switch

@@ -34,7 +34,7 @@
       '<img src="' + levelBadge(lv) + '" alt=""/>' +
       '<span class="lvlbadge-n" style="font-size:' + Math.round(px * 0.3) + 'px">' + num + '</span></span>';
   }
-  var renderers = {}; // tab name -> render fn (registered by tab modules)
+  var renderers = { dashboard: function () { renderUpcoming(); } }; // tab name -> render fn (tab modules add theirs)
 
   // Auth cookie is automatically sent to same-origin /api endpoints. Mutations
   // include a CSRF-resistant non-simple header; identity is never client-provided.
@@ -121,6 +121,76 @@
       return '<div class="card stat"><div class="ic pix">' + s[0] + '</div><div><div class="big">' + s[1] + '</div><div class="lbl">' + s[2] + '</div></div></div>';
     }).join("");
     renderCompanion();
+  }
+
+  // ── dashboard: "Coming up" ──
+  // Pulls the aggregated DashboardViewModel from GET /api/dashboard (classes, assignments
+  // and study sessions from their stores, already sorted server-side) and draws three
+  // columns plus a summary line. We send the browser's local time because the server
+  // doesn't know the student's time zone. Re-fetched each time the Dashboard tab opens.
+  var upcomingSeq = 0;
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function localNowIso() { var d = new Date(); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + "T" + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
+  function fmtClock(t) { if (!t) return ""; var p = t.split(":"); var h = +p[0], ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return h + ":" + p[1] + " " + ap; }
+  function fmtDay(iso, today) {
+    if (iso === today) return "Today";
+    var d = new Date(iso + "T00:00:00"), t = new Date(today + "T00:00:00");
+    var diff = Math.round((d - t) / 86400000);
+    if (diff === 1) return "Tomorrow";
+    if (diff === -1) return "Yesterday";
+    return d.toLocaleDateString("en-US", diff > 1 && diff < 7 ? { weekday: "short" } : { month: "short", day: "numeric" });
+  }
+  function dueLabel(a, today) {
+    if (a.overdue) return a.daysUntilDue < 0 ? "Overdue · " + fmtDay(a.due, today) : "Overdue · " + fmtClock(a.dueTime);
+    return "Due " + fmtDay(a.due, today) + (a.dueTime ? " " + fmtClock(a.dueTime) : "");
+  }
+  function upRow(color, title, sub, when, extraCls, goto) {
+    return '<button class="up-row ' + (extraCls || "") + '" data-goto="' + goto + '">' +
+      '<span class="dot" style="background:' + esc(color || "var(--line-2)") + '"></span>' +
+      '<span class="ut"><b>' + esc(title) + "</b>" + (sub ? "<span>" + esc(sub) + "</span>" : "") + "</span>" +
+      '<span class="uw">' + esc(when) + "</span></button>";
+  }
+  function upCol(title, count, rows, emptyMsg, goto, label) {
+    return '<div class="up-col"><div class="up-head"><h3>' + title + ' <span class="tag">' + count + "</span></h3>" +
+      '<button class="linkbtn" data-goto="' + goto + '">' + label + "</button></div>" +
+      (rows.length ? rows.join("") : '<div class="up-empty">' + emptyMsg + "</div>") + "</div>";
+  }
+  async function renderUpcoming() {
+    var box = $("#dash-upcoming"); if (!box) return;
+    var seq = ++upcomingSeq;
+    if (!box.innerHTML) box.innerHTML = '<div class="up-empty">Loading what\'s coming up…</div>';
+    var r = await api("/api/dashboard?days=7&localNow=" + encodeURIComponent(localNowIso()));
+    if (seq !== upcomingSeq) return; // a newer render started while we waited
+    if (!r.ok || !r.data) {
+      box.innerHTML = '<div class="up-empty">' + (r.status === 503 ? "Storage offline — start MongoDB to see your upcoming work." : "Couldn't load your upcoming work.") + "</div>";
+      return;
+    }
+    var vm = r.data, today = vm.today, s = vm.summary || {}, LIMIT = 6;
+    var bits = [];
+    bits.push(s.classesToday + " class" + (s.classesToday === 1 ? "" : "es") + " left today");
+    bits.push(s.assignmentsDueThisRange + " assignment" + (s.assignmentsDueThisRange === 1 ? "" : "s") + " due this week");
+    if (s.overdueAssignments) bits.push('<span class="up-bad">' + s.overdueAssignments + " overdue</span>");
+    bits.push(s.studySessionsPlanned + " study session" + (s.studySessionsPlanned === 1 ? "" : "s") + (s.studyMinutesPlanned ? " (" + Math.round(s.studyMinutesPlanned / 6) / 10 + " h)" : ""));
+
+    var classes = (vm.classes || []).slice(0, LIMIT).map(function (c) {
+      var when = fmtDay(c.date, today) + (c.start ? " " + fmtClock(c.start) : "");
+      return upRow(c.color, c.name, [c.code, c.location].filter(Boolean).join(" · "), c.inProgress ? "Now" : when, c.inProgress ? "now" : "", "classes");
+    });
+    var work = (vm.assignments || []).slice(0, LIMIT).map(function (a) {
+      var sub = a.class + (a.subtasksTotal ? (a.class ? " · " : "") + a.subtasksDone + "/" + a.subtasksTotal + " steps" : "");
+      return upRow(a.color, a.title, sub, dueLabel(a, today), a.overdue ? "late" : "", "assignments");
+    });
+    var study = (vm.studySessions || []).slice(0, LIMIT).map(function (x) {
+      var when = fmtDay(x.date, today) + (x.start ? " " + fmtClock(x.start) : "");
+      return upRow(x.color || "#2FA36B", x.title, x.class + (x.minutes ? (x.class ? " · " : "") + x.minutes + " min" : ""), when, "", "planner");
+    });
+    box.innerHTML =
+      '<div class="sec-head"><h2>Coming up</h2><span class="up-sum">' + bits.join(" · ") + "</span></div>" +
+      '<div class="up-cols">' +
+        upCol("Classes", (vm.classes || []).length, classes, "No classes in the next 7 days.", "classes", "My Classes") +
+        upCol("Assignments", (vm.assignments || []).length, work, "Nothing due this week.", "assignments", "All work") +
+        upCol("Study sessions", (vm.studySessions || []).length, study, "No study sessions planned yet.", "planner", "Plan study") +
+      "</div>";
   }
 
   // small inline icons

@@ -87,6 +87,9 @@
       <section class="tab on" data-tab="dashboard">
         <div class="hello">Welcome back, <span id="dash-name">Scholar</span>! <div class="sub">Here's your progress and your companion.</div></div>
         <div class="statrow" id="dash-stats"></div>
+        <!-- "Coming up": upcoming classes, assignments and study sessions from
+             GET /api/dashboard (DashboardViewModel). Filled by app.js. -->
+        <div class="card dash-upcoming" id="dash-upcoming" aria-live="polite"></div>
         <div class="grid-2">
           <div class="card" style="padding:20px">
             <div class="sec-head"><h2>Getting started</h2></div>
