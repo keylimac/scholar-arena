@@ -78,8 +78,9 @@
         '<aside class="shop-side"><div class="card previewcard" id="s-preview"></div>' +
           '<div class="card" style="padding:14px;margin-top:16px"><div class="sec-head" style="margin-bottom:10px"><h2 style="font-size:14px">Earn coins</h2></div>' +
           EARN.map(function (e) { return '<div class="earnrow"><span>' + e[0] + '</span><span class="er-r">' + e[1] + "</span></div>"; }).join("") +
-          '<button class="btn" id="s-study" style="width:100%;justify-content:center;margin-top:12px">Go study</button>' +
-          '<button class="btn ghost" data-goto="collection" style="width:100%;justify-content:center;margin-top:8px">View collection</button></div>' +
+          '<button class="btn" id="s-study" style="width:100%;justify-content:center;margin-top:12px">Go study</button></div>' +
+          // My Collection tab disabled — "View collection" button removed from the line above:
+          //   '<button class="btn ghost" data-goto="collection" style="width:100%;justify-content:center;margin-top:8px">View collection</button>'
         "</aside></div>";
     $("#s-filter").onclick = function (e) { var b = e.target.closest("[data-f]"); if (b) { filter = b.getAttribute("data-f"); render(); } };
     // Typing in search only needs to repaint the grid (not the whole tab), so

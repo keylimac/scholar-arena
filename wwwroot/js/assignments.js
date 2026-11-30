@@ -42,6 +42,14 @@
   // by comparing the due date to today at midnight. Completed assignments just show "Done".
   function startOfDay(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
   function dueDate(a) { return a.due ? new Date(a.due + "T" + (a.dueTime || "23:59") + ":00") : null; }
+  // Importance pill: 1 = Low, 2 = Medium, 3 = High. Medium is the default so it is not shown.
+  function impChip(a) {
+    if (a.status === "completed") return "";
+    var v = a.importance || 2;
+    if (v === 3) return '<span class="chip imp-high">High importance</span>';
+    if (v === 1) return '<span class="chip imp-low">Low importance</span>';
+    return "";
+  }
   function dueChip(a) {
     if (!a.due) return "";
     var d = startOfDay(a.due + "T00:00:00"), today = startOfDay(new Date());
@@ -81,6 +89,10 @@
     out.sort(function (a, b) {
       if (filt.sort === "class") return (a.class || "").localeCompare(b.class || "");
       if (filt.sort === "status") return (a.status || "").localeCompare(b.status || "");
+      if (filt.sort === "importance") {
+        var ia = a.importance || 2, ib = b.importance || 2;
+        if (ia !== ib) return ib - ia; // high first, then fall through to due date
+      }
       var da = dueDate(a), db = dueDate(b);
       if (!da && !db) return 0; if (!da) return 1; if (!db) return -1; return da - db;
     });
@@ -105,7 +117,7 @@
         '<select class="selectw" id="a-cls"><option value="">All classes</option>' +
           classes.map(function (c) { return '<option' + (filt.cls === c ? " selected" : "") + '>' + esc(c) + "</option>"; }).join("") + '</select>' +
         '<select class="selectw" id="a-due">' + opt("due", [["all", "Any date"], ["today", "Today"], ["week", "This week"], ["overdue", "Overdue"]]) + '</select>' +
-        '<select class="selectw" id="a-sort">' + opt("sort", [["due", "Sort: Due date"], ["class", "Sort: Class"], ["status", "Sort: Status"]]) + '</select>' +
+        '<select class="selectw" id="a-sort">' + opt("sort", [["due", "Sort: Due date"], ["class", "Sort: Class"], ["importance", "Sort: Importance"], ["status", "Sort: Status"]]) + '</select>' +
       '</div>' +
       '<div class="alist" id="a-list">' + (rows.length ? rows.map(rowHtml).join("") : emptyHtml()) + "</div>";
     wire();
@@ -123,7 +135,7 @@
       '<button class="check2' + (done ? " on" : "") + '" data-act="toggle" title="' + (done ? "Reopen" : "Complete") + '"><svg viewBox="0 0 24 24" fill="none"><path d="m5 13 4 4 10-11"/></svg></button>' +
       '<div class="ameta">' +
         '<div class="atitle">' + esc(a.title) + "</div>" +
-        '<div class="asub">' + (a.class ? '<span class="chip">' + esc(a.class) + "</span>" : "") + dueChip(a) + (subs ? "<span>" + subs + "</span>" : "") + "<span>" + esc(a.estimatedMinutes || 60) + " min estimated</span>" + "</div>" +
+        '<div class="asub">' + (a.class ? '<span class="chip">' + esc(a.class) + "</span>" : "") + dueChip(a) + impChip(a) + (subs ? "<span>" + subs + "</span>" : "") + "<span>" + esc(a.estimatedMinutes || 60) + " min estimated</span>" + "</div>" +
       "</div>" +
       '<button class="kebab" data-act="menu" title="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>' +
       "</div>";
@@ -279,7 +291,8 @@
       fld("", "Class", '<input id="f-class" value="' + esc(a.class || "") + '" placeholder="e.g. Biology 101"/>') +
       fld("", "Reminder", '<select id="f-rem">' + reminders.map(function (r) { return '<option value="' + r[0] + '"' + ((a.reminder || "none") === r[0] ? " selected" : "") + ">" + r[1] + "</option>"; }).join("") + "</select>") +
       fld("", "Due date", '<input type="date" id="f-due" value="' + esc(a.due || "") + '"/>') +
-      fld("", "Estimated work (minutes)", '<input type="number" id="f-effort" min="30" max="1200" step="15" value="' + esc(a.estimatedMinutes || 60) + '"/>') +
+      fld("", "Estimated work (minutes)", '<input type="number" id="f-effort" min="15" max="600" step="15" value="' + esc(a.estimatedMinutes || 60) + '"/>') +
+      fld("", "Importance", '<select id="f-imp">' + [[1, "Low"], [2, "Medium"], [3, "High"]].map(function (o) { return '<option value="' + o[0] + '"' + ((a.importance || 2) === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>") +
       fld("", "Due time", '<input type="time" id="f-time" value="' + esc(a.dueTime || "") + '"/>') +
       fld("full", "Description", '<textarea id="f-desc" placeholder="Details, instructions, links…">' + esc(a.description || "") + "</textarea>") +
       '<div class="fld2 full"><label>Subtasks</label><div class="subtasks" id="f-subs"></div><button type="button" class="addsub" id="f-addsub">+ Add subtask</button></div>' +
@@ -300,8 +313,8 @@
       var title = m.querySelector("#f-title");
       if (!title.value.trim()) { title.classList.add("bad"); title.focus(); return; }
       var effort = Number(m.querySelector("#f-effort").value);
-      if (!Number.isFinite(effort) || effort < 30 || effort > 1200) {
-        SA.toast("Estimated work must be 30–1200 minutes.", "bad"); return;
+      if (!Number.isFinite(effort) || effort < 15 || effort > 600) {
+        SA.toast("Estimated work must be 15–600 minutes.", "bad"); return;
       }
       var subs = Array.prototype.slice.call(m.querySelectorAll("#f-subs .subrow")).map(function (r) {
         return { id: r.getAttribute("data-sid") || "", text: r.querySelector("input.stext").value, done: r.querySelector(".sc").classList.contains("on") };
@@ -311,6 +324,7 @@
         dueTime: m.querySelector("#f-time").value, description: m.querySelector("#f-desc").value,
         reminder: m.querySelector("#f-rem").value, subtasks: subs,
         estimatedMinutes: Math.round(effort),
+        importance: Number(m.querySelector("#f-imp").value) || 2,
       };
       var btn = this; btn.disabled = true; btn.textContent = "Saving…";
       var r = isEdit ? await SA.api("/api/assignments/" + a.id, { method: "PUT", body: dto })
@@ -381,7 +395,7 @@
     btn.classList.toggle("on");
     var span = btn.nextElementSibling; if (span) span.classList.toggle("done");
     var subs = a.subtasks.map(function (s) { return { id: s.id, text: s.text, done: s.id === sid ? btn.classList.contains("on") : s.done }; });
-    var dto = { title: a.title, class: a.class, due: a.due, dueTime: a.dueTime, description: a.description, reminder: a.reminder, subtasks: subs, estimatedMinutes: a.estimatedMinutes };
+    var dto = { title: a.title, class: a.class, due: a.due, dueTime: a.dueTime, description: a.description, reminder: a.reminder, subtasks: subs, estimatedMinutes: a.estimatedMinutes, importance: a.importance };
     var r = await SA.api("/api/assignments/" + a.id, { method: "PUT", body: dto });
     if (r.ok) { a.subtasks = r.data.subtasks; }
   }

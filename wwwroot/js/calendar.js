@@ -339,7 +339,7 @@
       // the fields we aren't editing here (description, reminder, subtasks)
       // untouched. Because it's the same assignment record, the new due date
       // shows up on the Assignments tab too.
-      var dto = { title: a.title, class: a.class, due: m.querySelector("#ad-d").value, dueTime: m.querySelector("#ad-t").value, description: a.description, reminder: a.reminder, subtasks: a.subtasks, estimatedMinutes: a.estimatedMinutes };
+      var dto = { title: a.title, class: a.class, due: m.querySelector("#ad-d").value, dueTime: m.querySelector("#ad-t").value, description: a.description, reminder: a.reminder, subtasks: a.subtasks, estimatedMinutes: a.estimatedMinutes, importance: a.importance };
       var r = await SA.api("/api/assignments/" + a.id, { method: "PUT", body: dto });
       if (!r.ok) { SA.toast("Couldn't update.", "bad"); return; }
       SA.toast("Due date updated.", "good"); closeModal(); await show();

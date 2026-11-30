@@ -101,8 +101,9 @@
       '<div class="stage">' +
       '<img class="bg" src="' + charAsset(id, "backgrounds") + '" alt="" onerror="this.style.display=\'none\'"/>' +
       '<img class="hero" src="' + charAsset(id, "portraits") + '" alt="' + esc(c.name) + '"/></div>' +
-      '<div class="nm">' + esc(c.name) + '</div><div class="rl">' + esc(c.tier || "companion") + '</div>' +
-      '<button class="btn ghost" data-goto="collection" style="margin-top:14px">View in collection</button>';
+      '<div class="nm">' + esc(c.name) + '</div><div class="rl">' + esc(c.tier || "companion") + '</div>';
+      // My Collection tab disabled — was appended to the string above:
+      //   + '<button class="btn ghost" data-goto="collection" style="margin-top:14px">View in collection</button>'
   }
 
   // Build the dashboard home: greeting + the four stat cards (level, XP, coins, companions
@@ -211,7 +212,7 @@
     calendar: ["Calendar", "Deadlines, classes, and sessions."],
     planner: ["Study Planner", "Make time for what matters most."],
     shop: ["Character Shop", "Spend earned coins on companions."],
-    collection: ["My Collection", "Your unlocked companions."],
+    // collection: ["My Collection", "Your unlocked companions."], // My Collection tab disabled
   };
   // Switch to a tab: flip the visible panel + active nav button, update the title, sync the
   // URL hash, and run that tab's render function if one registered via SA.register (below).

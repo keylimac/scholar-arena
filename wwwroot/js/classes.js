@@ -259,6 +259,7 @@
       fld("full", "Meeting days", '<div class="daychips" id="cf-days">' + DAYS.map(function (d) { return '<button type="button" data-day="' + d + '"' + ((c.days || []).indexOf(d) >= 0 ? ' class="on"' : "") + ">" + d + "</button>"; }).join("") + "</div>") +
       fld("", "Start time", '<input type="time" id="cf-start" value="' + esc(c.start || "") + '"/>') +
       fld("", "End time", '<input type="time" id="cf-end" value="' + esc(c.end || "") + '"/>') +
+      fld("full", "Workload (how much study time this class needs)", '<select id="cf-work">' + [[1, "1 - Light"], [2, "2 - Easy"], [3, "3 - Normal"], [4, "4 - Heavy"], [5, "5 - Very heavy"]].map(function (o) { return '<option value="' + o[0] + '"' + ((c.workload || 3) === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>") +
       fld("full", "Location", '<input id="cf-loc" value="' + esc(c.location || "") + '" placeholder="e.g. Science Hall 120 / Online"/>') +
       "</div>";
     var foot = (isEdit ? '<button class="btn ghost" id="cf-arch">' + (c.archived ? "Unarchive" : "Archive") + "</button>" : "") +
@@ -278,6 +279,7 @@
         days: picked.days, start: m.querySelector("#cf-start").value, end: m.querySelector("#cf-end").value,
         archived: isEdit ? c.archived : false,
         notes: c.notes || [], resources: c.resources || [], grades: c.grades || [],
+        workload: Number(m.querySelector("#cf-work").value) || 3,
       };
       this.disabled = true; this.textContent = "Saving…";
       var r = isEdit ? await SA.api("/api/classes/" + c.id, { method: "PUT", body: dto }) : await SA.api("/api/classes", { method: "POST", body: dto });
@@ -403,7 +405,7 @@
   // On success we swap our cached copy for the server's returned version so ids etc. are
   // current. This is the single choke point for "write this class" — handy to know.
   async function putClass(c) {
-    var dto = { name: c.name, code: c.code, color: c.color, instructor: c.instructor, location: c.location, days: c.days, start: c.start, end: c.end, archived: c.archived, notes: c.notes || [], resources: c.resources || [], grades: c.grades || [] };
+    var dto = { name: c.name, code: c.code, color: c.color, instructor: c.instructor, location: c.location, days: c.days, start: c.start, end: c.end, archived: c.archived, notes: c.notes || [], resources: c.resources || [], grades: c.grades || [], workload: c.workload };
     var r = await SA.api("/api/classes/" + c.id, { method: "PUT", body: dto });
     if (r.ok) { for (var i = 0; i < classes.length; i++) if (classes[i].id === c.id) classes[i] = r.data; }
     return r;

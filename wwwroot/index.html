@@ -45,7 +45,7 @@
       <button data-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="5" width="16" height="16" rx="2.5"/><path d="M4 9.5h16M8 3v4M16 3v4"/></svg><span class="lbl">Calendar</span></button>
       <button data-tab="planner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M7 3l-3 2M17 3l3 2"/></svg><span class="lbl">Study Planner</span></button>
       <button data-tab="shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg><span class="lbl">Character Shop</span></button>
-      <button data-tab="collection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span class="lbl">My Collection</span></button>
+      <!-- My Collection tab disabled: <button data-tab="collection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span class="lbl">My Collection</span></button> -->
     </nav>
     <!-- spacer pushes the campus image down to the bottom of the sidebar. -->
     <div class="spacer"></div>
@@ -99,7 +99,7 @@
               <button class="btn ghost" data-goto="classes">My Classes</button>
               <button class="btn ghost" data-goto="tutor">Study Tutor</button>
               <button class="btn ghost" data-goto="shop">Character Shop</button>
-              <button class="btn ghost" data-goto="collection">My Collection</button>
+              <!-- My Collection tab disabled: <button class="btn ghost" data-goto="collection">My Collection</button> -->
             </div>
           </div>
           <div class="card companion" id="companion"></div>
@@ -116,7 +116,7 @@
       <section class="tab" data-tab="calendar"></section>
       <section class="tab" data-tab="planner"></section>
       <section class="tab" data-tab="shop"></section>
-      <section class="tab" data-tab="collection"></section>
+      <!-- My Collection tab disabled: <section class="tab" data-tab="collection"></section> -->
     </main>
   </div>
 
@@ -142,6 +142,6 @@
 <script src="/js/calendar.js"></script>
 <script src="/js/planner.js"></script>
 <script src="/js/shop.js"></script>
-<script src="/js/collection.js"></script>
+<!-- My Collection tab disabled: <script src="/js/collection.js"></script> -->
 </body>
 </html>

@@ -61,7 +61,7 @@
 
   // Rebuilds the tab: mode tabs across the top, the main panel on the left,
   // and a sidebar with the class picker, the study timer, and a portrait of
-  // your currently-equipped companion (clicking it jumps to Collection). The
+  // your currently-equipped companion (clicking it jumped to Collection; that tab is currently disabled). The
   // companion shown is whatever the cached profile says is equipped, defaulting
   // to "bucky" (the ETSU mascot, the starter companion everyone owns).
   function render() {
@@ -77,7 +77,8 @@
             '<select class="selectw" id="t-class" style="width:100%"><option value="">General study</option>' +
             classes.filter(function (x) { return !x.archived; }).map(function (x) { return '<option' + (selClass === x.name ? " selected" : "") + ">" + esc(x.name) + "</option>"; }).join("") + "</select></div>" +
           '<div class="card timer-card" id="t-timer"></div>' +
-          '<div class="card side-companion" data-goto="collection"><div class="cstage"><img class="bg" src="' + SA.charAsset(eqId, "backgrounds") + '" onerror="this.style.display=\'none\'"/><img class="hero" src="' + SA.charAsset(eqId, "portraits") + '"/></div><b>' + esc(c.name) + "</b></div>" +
+          // My Collection tab disabled: data-goto="collection" removed from side-companion below (restore to re-enable the click-through)
+          '<div class="card side-companion"><div class="cstage"><img class="bg" src="' + SA.charAsset(eqId, "backgrounds") + '" onerror="this.style.display=\'none\'"/><img class="hero" src="' + SA.charAsset(eqId, "portraits") + '"/></div><b>' + esc(c.name) + "</b></div>" +
         "</aside></div>";
     $("#t-modes").onclick = function (e) { var b = e.target.closest("[data-m]"); if (b) { mode = b.getAttribute("data-m"); render(); } };
     $("#t-class").onchange = function () { selClass = this.value; };
@@ -247,7 +248,7 @@
     var c = classes.filter(function (x) { return x.name === selClass; })[0];
     if (!c) { SA.toast("Class not found.", "bad"); return; }
     c.notes = c.notes || []; c.notes.push({ id: "", title: "Tutor: " + text.slice(0, 30), body: text });
-    var dto = { name: c.name, code: c.code, color: c.color, instructor: c.instructor, location: c.location, days: c.days, start: c.start, end: c.end, archived: c.archived, notes: c.notes, resources: c.resources || [], grades: c.grades || [] };
+    var dto = { name: c.name, code: c.code, color: c.color, instructor: c.instructor, location: c.location, days: c.days, start: c.start, end: c.end, archived: c.archived, notes: c.notes, resources: c.resources || [], grades: c.grades || [], workload: c.workload };
     var r = await SA.api("/api/classes/" + c.id, { method: "PUT", body: dto });
     SA.toast(r.ok ? "Saved to " + selClass + " notes." : "Couldn't save.", r.ok ? "good" : "bad");
   }
