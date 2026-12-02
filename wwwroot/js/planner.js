@@ -1,9 +1,7 @@
-/* R09-R12: recurring availability -> deterministic workload-aware suggestions
-   -> save as normal calendar study events -> reschedule/delete saved sessions. */
 (function () {
   "use strict";
   var SA = window.SA, esc = SA.esc;
-  var root, windows = [], suggestions = [], planned = [], loading = false;
+  var root, windows = [], suggestions = [], planned = [], loading = false, dirty = false;
   var DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   var $ = function (s, r) { return (r || root).querySelector(s); };
   SA.register("planner", show);
@@ -72,7 +70,7 @@
       var b = e.target.closest("[data-remove]");
       if (!b) return;
       windows.splice(Number(b.getAttribute("data-remove")), 1);
-      render();
+      dirty = true; render(); persist();
     };
     $("#plan-suggestions").onclick = function (e) {
       var b = e.target.closest("[data-accept]");
@@ -94,21 +92,27 @@
     }
     windows.push({ day: day, start: start, end: end });
     windows.sort(function (a, b) { return a.day - b.day || a.start.localeCompare(b.start); });
-    render();
+    dirty = true; render(); persist();
   }
   function minutes(t) { return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); }
-  async function saveAvailability() {
-    var button = $("#plan-save"); button.disabled = true;
+  async function persist(quiet) {
     try {
       var r = await SA.api("/api/study/availability", { method: "PUT", body: { windows: windows } });
-      SA.toast(r.ok ? "Availability saved." : error(r, "Could not save availability."), r.ok ? "good" : "bad");
+      if (r.ok) { dirty = false; if (!quiet) SA.toast("Availability saved.", "good"); return true; }
+      SA.toast(error(r, "Could not save availability."), "bad");
     } catch (_) { SA.toast("Cannot reach the server.", "bad"); }
-    button.disabled = false;
+    return false;
+  }
+  async function saveAvailability() {
+    var button = $("#plan-save"); button.disabled = true;
+    await persist();
+    if (button.isConnected) button.disabled = false;
   }
   async function generate() {
     if (loading) return;
     loading = true; var b = $("#plan-generate"); b.disabled = true; b.textContent = "Working…";
     try {
+      if (dirty && !(await persist(true))) return;
       var r = await SA.api("/api/study/recommendations", {
         method: "POST", body: { startDate: localDate(new Date()), days: 7, localNow: localNow() }
       });

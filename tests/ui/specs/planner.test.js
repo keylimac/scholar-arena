@@ -67,8 +67,9 @@ test("removing a window and saving PUTs exactly what is shown", async () => {
   await h.click("#plan-add");
   await h.click('#plan-windows [data-remove="0"]');
   await h.click("#plan-save");
-  const [call] = h.api.callsTo("PUT", "/api/study/availability");
-  assert.deepEqual(call.body, { windows: [{ day: 4, start: "13:00", end: "15:00" }] });
+  // Adding/removing a window auto-saves, so check the LAST save matches what's shown.
+  const puts = h.api.callsTo("PUT", "/api/study/availability");
+  assert.deepEqual(puts[puts.length - 1].body, { windows: [{ day: 4, start: "13:00", end: "15:00" }] });
   assert.ok(h.toasts().includes("Availability saved."));
   h.close();
 });
@@ -147,5 +148,22 @@ test("deleting a saved session asks first; cancelling does nothing", async () =>
   assert.equal(h.api.callsTo("DELETE", "/api/study/planned/p1").length, 1);
   assert.match(h.text("#plan-saved"), /No saved sessions yet/);
   assert.equal(h.confirms.length, 2);
+  h.close();
+});
+
+test("adding or removing a window saves straight away, without pressing Save", async () => {
+  const h = await open();
+  await h.select("#plan-day", "4");
+  await h.type("#plan-from", "13:00");
+  await h.type("#plan-until", "15:00");
+  await h.click("#plan-add");
+  let puts = h.api.callsTo("PUT", "/api/study/availability");
+  assert.equal(puts.length, 1, "auto-saved after adding");
+  assert.ok(puts[0].body.windows.some((w) => w.day === 4 && w.start === "13:00" && w.end === "15:00"));
+  const before = puts[0].body.windows.length;
+  await h.click('#plan-windows [data-remove="0"]');
+  puts = h.api.callsTo("PUT", "/api/study/availability");
+  assert.equal(puts.length, 2, "auto-saved after removing");
+  assert.equal(puts[1].body.windows.length, before - 1);
   h.close();
 });
