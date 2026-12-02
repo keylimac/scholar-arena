@@ -25,6 +25,10 @@ public class User
     [BsonElement("authVersion")]
     public string AuthVersion { get; set; } = ""; // legacy accounts; populated on new signup/reset
 
+    // Hash of the one-time recovery code
+    [BsonElement("recoveryHash")]
+    public string? RecoveryHash { get; set; }
+
     [BsonElement("resetHash")]
     public string? ResetHash { get; set; }
 
