@@ -45,6 +45,55 @@ class FakeApi {
     this.suggestions = seed.suggestions || [];
     this.previewRows = seed.previewRows || null;
     this.rewarded = new Set();
+    // Accounts for the auth routes: { email: { name, password, code } }. Codes are
+    // stored the way the server compares them (see normCode).
+    this.accounts = Object.assign({}, seed.accounts || {});
+    this.resetTokens = new Map(); // token -> email
+    this.nextCode = seed.nextCode || "NEWC-ODE2-3456-789A";
+  }
+
+  // Mirrors UserStore.NormalizeCode: case, dashes and spaces don't matter.
+  static normCode(c) { return String(c || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(); }
+
+  // POST /api/auth/* — same shapes and messages as Program.cs.
+  authRoute(req) {
+    const { path: p, body = {} } = req;
+    const email = String(body.email || "").trim().toLowerCase();
+    if (p === "/api/auth/signup") {
+      if (this.accounts[email]) return { status: 409, body: { error: "An account with that email already exists." } };
+      const code = this.nextCode;
+      this.accounts[email] = { name: body.name, password: body.password, code };
+      this.user = { name: body.name, email };
+      return { body: { user: this.user, recoveryCode: code } };
+    }
+    if (p === "/api/auth/login") {
+      const acct = this.accounts[email];
+      if (acct && acct.password === body.password) {
+        this.user = { name: acct.name, email };
+        return { body: { user: this.user } };
+      }
+      if (acct && acct.code && FakeApi.normCode(acct.code) === FakeApi.normCode(body.password)) {
+        const token = "c0de".repeat(16); this.resetTokens.set(token, email);
+        return { body: { resetToken: token } };
+      }
+      return { status: 401, body: { error: "Invalid email or password." } };
+    }
+    if (p === "/api/auth/recover") {
+      const acct = this.accounts[email];
+      if (!acct || !acct.code || FakeApi.normCode(acct.code) !== FakeApi.normCode(body.code))
+        return { status: 401, body: { error: "That email and recovery code don't match." } };
+      const token = "ab".repeat(32); this.resetTokens.set(token, email);
+      return { body: { resetToken: token } };
+    }
+    if (p === "/api/auth/reset-password") {
+      const who = this.resetTokens.get(body.token);
+      if (!who) return { status: 400, body: { error: "Invalid or expired reset link." } };
+      this.resetTokens.delete(body.token);
+      const code = this.nextCode;
+      Object.assign(this.accounts[who], { password: body.password, code });
+      return { body: { ok: true, recoveryCode: code } };
+    }
+    return null;
   }
 
   // Replace one route's behaviour for a test: fn(req) => { status, body } | undefined (fall through).
@@ -94,6 +143,7 @@ class FakeApi {
     const { method, path: p, body } = req;
     if (p === "/api/auth/me") return this.user ? { body: { user: this.user } } : { status: 401, body: { error: "Not signed in." } };
     if (p === "/api/auth/logout" && method === "POST") { this.user = null; return { body: { ok: true } }; }
+    if (method === "POST" && p.startsWith("/api/auth/")) { const out = this.authRoute(req); if (out) return out; }
     const denied = this.needsAuth(req); if (denied) return denied;
 
     // game

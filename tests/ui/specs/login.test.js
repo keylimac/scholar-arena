@@ -102,7 +102,7 @@ test("valid log-in posts trimmed JSON with the remember flag and goes to the app
   h.close();
 });
 
-test("valid sign-up posts to /api/auth/signup with remember=true", async () => {
+test("valid sign-up posts to /api/auth/signup with remember=true (server sent no code → straight to the app)", async () => {
   const h = await open();
   h.api.on("POST", "/api/auth/signup", () => ({ body: { user: { name: "New", email: "new@etsu.edu" } } }));
   await h.click('.tabs [data-tab="signup"]');
@@ -171,5 +171,125 @@ test("the eye button toggles password visibility", async () => {
   assert.equal(h.$("#peek").getAttribute("aria-label"), "Hide password");
   await h.click("#peek");
   assert.equal(h.$("#f-pass").type, "password");
+  h.close();
+});
+
+// ── one-time recovery code (this replaces emailed reset links) ────────────────
+
+const CODE = "K7QM-2XTP-W9NA-4RDE";
+async function signUp(h, email = "new@etsu.edu") {
+  await h.click('.tabs [data-tab="signup"]');
+  await h.type("#f-name", "New Student");
+  await h.type("#f-email", email);
+  await h.type("#f-pass", "password123");
+  await h.type("#f-confirm", "password123");
+  await h.submit("#auth-form");
+}
+async function tickSaved(h) {
+  h.$("#rc-ack").checked = true;
+  h.$("#rc-ack").dispatchEvent(new h.win.Event("change"));
+  await h.settle();
+}
+
+test("login page loads the recovery-code popup script before login.js", async () => {
+  const h = await open();
+  const srcs = h.scripts.map((s) => s.replace(/\?.*$/, ""));
+  assert.ok(srcs.indexOf("/js/recovery-modal.js") >= 0, "recovery-modal.js is included");
+  assert.ok(srcs.indexOf("/js/recovery-modal.js") < srcs.indexOf("/js/login.js"), "and loads first");
+  assert.equal(typeof h.win.showRecoveryCode, "function");
+  h.close();
+});
+
+test("sign-up shows the one-time recovery code from the server and waits before entering the app", async () => {
+  const h = await open({ user: null, nextCode: CODE });
+  await signUp(h);
+  assert.equal(h.api.callsTo("POST", "/api/auth/signup").length, 1);
+  assert.ok(h.$(".rc-back"), "popup is open");
+  assert.equal(h.$(".rc-back").getAttribute("role"), "dialog");
+  assert.equal(h.text("#rc-title"), "Save your recovery code");
+  assert.equal(h.text("#rc-val"), CODE);
+  assert.equal(h.navigations.length, 0, "must NOT go to the dashboard while the code is showing");
+  h.close();
+});
+
+test("recovery popup: Continue is locked until 'I have saved this code' is ticked, then opens the app", async () => {
+  const h = await open({ user: null, nextCode: CODE });
+  await signUp(h);
+  assert.equal(h.$("#rc-go").disabled, true);
+  await h.click("#rc-go"); // clicking a disabled button does nothing
+  assert.equal(h.navigations.length, 0);
+  await tickSaved(h);
+  assert.equal(h.$("#rc-go").disabled, false);
+  h.$("#rc-ack").checked = false;
+  h.$("#rc-ack").dispatchEvent(new h.win.Event("change"));
+  assert.equal(h.$("#rc-go").disabled, true, "unticking locks it again");
+  await tickSaved(h);
+  await h.click("#rc-go");
+  assert.equal(h.$(".rc-back"), null, "popup removed");
+  assert.deepEqual(h.navigatedTo, ["http://localhost/"]);
+  h.close();
+});
+
+test("recovery popup: Copy puts the code on the clipboard and says so", async () => {
+  const h = await open({ user: null, nextCode: CODE });
+  const copied = [];
+  Object.defineProperty(h.win, "isSecureContext", { value: true, configurable: true });
+  Object.defineProperty(h.win.navigator, "clipboard", { value: { writeText: async (t) => { copied.push(t); } }, configurable: true });
+  await signUp(h);
+  await h.click("#rc-copy");
+  assert.deepEqual(copied, [CODE]);
+  assert.equal(h.text("#rc-copy"), "Copied!");
+  h.close();
+});
+
+test("the code is shown as text, never as HTML", async () => {
+  const h = await open({ user: null });
+  h.api.on("POST", "/api/auth/signup", () => ({ body: { user: { name: "X", email: "x@etsu.edu" }, recoveryCode: "<img src=x onerror=alert(1)>" } }));
+  await signUp(h);
+  assert.equal(h.$("#rc-val img"), null);
+  assert.equal(h.$("#rc-val").textContent, "<img src=x onerror=alert(1)>");
+  h.close();
+});
+
+test("an older account that gets its first code at log-in sees the popup too", async () => {
+  const h = await open();
+  h.api.on("POST", "/api/auth/login", () => ({ body: { user: { name: "Old", email: "old@etsu.edu" }, recoveryCode: CODE } }));
+  await h.type("#f-email", "old@etsu.edu");
+  await h.type("#f-pass", "password123");
+  await h.submit("#auth-form");
+  assert.equal(h.text("#rc-val"), CODE);
+  assert.equal(h.navigations.length, 0);
+  h.close();
+});
+
+test("a normal log-in (no code in the reply) shows no popup", async () => {
+  const h = await open({ user: null, accounts: { "jamie@etsu.edu": { name: "Jamie", password: "password123", code: CODE } } });
+  await h.type("#f-email", "jamie@etsu.edu");
+  await h.type("#f-pass", "password123");
+  await h.submit("#auth-form");
+  assert.equal(h.$(".rc-back"), null);
+  assert.deepEqual(h.navigatedTo, ["http://localhost/"]);
+  h.close();
+});
+
+test("typing the recovery code as the password goes to the reset page instead of logging in", async () => {
+  const h = await open({ user: null, accounts: { "jamie@etsu.edu": { name: "Jamie", password: "password123", code: CODE } } });
+  await h.type("#f-email", "jamie@etsu.edu");
+  await h.type("#f-pass", CODE);
+  await h.submit("#auth-form");
+  const [call] = h.api.callsTo("POST", "/api/auth/login");
+  assert.equal(call.body.password, CODE, "the code is sent in the password field");
+  assert.equal(h.navigatedTo.length, 1);
+  const to = new URL(h.navigatedTo[0]);
+  assert.equal(to.pathname, "/reset-password.html");
+  assert.match(to.searchParams.get("token"), /^[0-9a-f]{64}$/);
+  assert.equal(h.$(".rc-back"), null);
+  h.close();
+});
+
+test("'Forgot password?' opens the recovery-code page", async () => {
+  const h = await open();
+  await h.click("#forgot");
+  assert.deepEqual(h.navigatedTo, ["http://localhost/forgot-password.html"]);
   h.close();
 });

@@ -6,9 +6,14 @@
 // Tests run in order and share state (users, cookies, ids) on purpose — each one
 // builds on the last, the way a student would use the app.
 //
-// RATE LIMIT BUDGET: /api/auth/{signup,login,forgot-password,reset-password} share a
-// 10-requests-per-5-minutes-per-IP limit. This file makes exactly 10 of those calls,
-// then proves the 11th is refused. Run it against a freshly started server.
+// RATE LIMIT BUDGET: /api/auth/{signup,login,recover,forgot-password,reset-password}
+// share one per-IP limit (10 per 5 minutes in production). Walking the whole
+// recovery-code flow needs more than 10 calls, so start the server with a higher
+// limit and tell the tests what it is:
+//     AUTH_RATE_LIMIT=30 dotnet run          (server)
+//     SA_AUTH_RATE_LIMIT=30 npm run test:api (tests — 30 is also the default here)
+// The last test uses up the rest of the budget and proves the next call is refused.
+// Run it against a freshly started server.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -19,15 +24,19 @@ const RUN = Date.now().toString(36);
 const PW = "correct-horse-battery";
 const A = { name: "Alice CI", email: `Alice.CI+${RUN}@Example.com`, cookie: "" };
 const B = { name: "Bob CI", email: `bob.ci+${RUN}@example.com`, cookie: "" };
+const AUTH_LIMIT = Number(process.env.SA_AUTH_RATE_LIMIT || 30);
 let authCalls = 0;
+let expect429 = false;
 
 async function call(method, p, { user, body, csrf = true, raw = false } = {}) {
   const headers = {};
   if (user && user.cookie) headers.cookie = user.cookie;
   if (csrf && method !== "GET") headers["x-sa-request"] = "1";
   if (body !== undefined) headers["content-type"] = "application/json";
-  if (p.startsWith("/api/auth/") && /signup|login|forgot-password|reset-password/.test(p)) authCalls++;
+  if (p.startsWith("/api/auth/") && /signup|login|recover|forgot-password|reset-password/.test(p)) authCalls++;
   const res = await fetch(BASE + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
+  if (res.status === 429 && !expect429)
+    throw new Error(`Rate-limited after ${authCalls} auth calls. Start a fresh server with AUTH_RATE_LIMIT=${AUTH_LIMIT} (and SA_AUTH_RATE_LIMIT to match).`);
   const text = await res.text();
   let json = null; try { json = JSON.parse(text); } catch (_) { /* not JSON */ }
   return { status: res.status, body: raw ? text : json, text, setCookies: res.headers.getSetCookie ? res.headers.getSetCookie() : [] };
@@ -82,19 +91,28 @@ test("sign-up validates name and email on the server", async () => {
   assert.equal(r.body.error, "Enter a valid email address.");
 });
 
-test("sign-up creates the account, normalises the email and sets a secure cookie", async () => {
+const CODE_RE = /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/;
+
+test("sign-up creates the account, normalises the email, sets a secure cookie and returns the one-time recovery code", async () => {
   const r = await post("/api/auth/signup", { name: A.name, email: A.email, password: PW });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual(r.body, { user: { name: A.name, email: A.email.toLowerCase() } });
-  assert.doesNotMatch(r.text, /hash|password/i, "no password material in the response");
+  assert.deepEqual(Object.keys(r.body).sort(), ["recoveryCode", "user"]);
+  assert.deepEqual(r.body.user, { name: A.name, email: A.email.toLowerCase() });
+  assert.match(r.body.recoveryCode, CODE_RE, "the sign-up popup needs this code");
+  assert.doesNotMatch(JSON.stringify(r.body.user), /hash|password/i, "no password material in the response");
+  assert.doesNotMatch(r.text, /recoveryHash|passwordHash/i);
   const c = cookieFrom(r);
   assert.match(c.full, /httponly/i);
   assert.match(c.full, /samesite=strict/i);
   A.cookie = c.header;
+  A.code = r.body.recoveryCode;
 
   const rb = await post("/api/auth/signup", { name: B.name, email: B.email, password: PW });
   assert.equal(rb.status, 200, rb.text);
+  assert.match(rb.body.recoveryCode, CODE_RE);
+  assert.notEqual(rb.body.recoveryCode, A.code, "every account gets its own code");
   B.cookie = cookieFrom(rb).header;
+  B.code = rb.body.recoveryCode;
 });
 
 test("the same email in different case cannot sign up twice", async () => {
@@ -116,13 +134,89 @@ test("log-in gives one generic error for a wrong password and an unknown email",
 test("log-in accepts a differently-cased, padded email and /me returns the account", async () => {
   const r = await post("/api/auth/login", { email: "  " + A.email.toUpperCase() + " ", password: PW, remember: true });
   assert.equal(r.status, 200, r.text);
+  assert.equal(r.body.recoveryCode, undefined, "the code is shown once, at sign-up — not on every log-in");
   A.cookie = cookieFrom(r).header;
   const me = await get("/api/auth/me", { user: A });
   assert.equal(me.status, 200);
   assert.deepEqual(me.body, { user: { email: A.email.toLowerCase(), name: A.name } });
 });
 
-test("password reset: request is refused cleanly without email config; bad tokens are rejected", async () => {
+// ── forgot password = one-time recovery code (Scholar Arena sends no reset emails) ──
+//   forgot-password.html: email + code → POST /api/auth/recover → { resetToken }
+//   reset-password.html:  token + new password → POST /api/auth/reset-password → { ok, recoveryCode }
+// (Typing the code as the password on the login page also returns { resetToken }.)
+
+const NEW_PW = "new-horse-battery-2";
+
+test("recover: a wrong code, another student's code and an unknown email all get the same refusal", async () => {
+  const mismatch = "That email and recovery code don't match.";
+  const wrong = await post("/api/auth/recover", { email: A.email, code: "AAAA-BBBB-CCCC-DDDD" });
+  const others = await post("/api/auth/recover", { email: A.email, code: B.code });
+  const unknown = await post("/api/auth/recover", { email: `nobody+${RUN}@example.com`, code: A.code });
+  for (const r of [wrong, others, unknown]) {
+    assert.equal(r.status, 401, r.text);
+    assert.deepEqual(r.body, { error: mismatch }, "no token and no hint about which part was wrong");
+    assert.equal(r.setCookies.length, 0);
+  }
+  const blank = await post("/api/auth/recover", { email: A.email, code: "  " });
+  assert.equal(blank.status, 400);
+  assert.equal(blank.body.error, mismatch);
+});
+
+test("recover: the right code works in any case without dashes, returns a reset token and does NOT sign in", async () => {
+  const r = await post("/api/auth/recover", { email: A.email.toUpperCase(), code: A.code.toLowerCase().replace(/-/g, " ") });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(Object.keys(r.body), ["resetToken"]);
+  assert.match(r.body.resetToken, /^[0-9a-f]{64}$/);
+  assert.equal(r.setCookies.length, 0, "a recovery code is not a login");
+  A.token = r.body.resetToken;
+});
+
+test("reset-password: mismatched or too-short passwords are refused without using up the token", async () => {
+  const r = await post("/api/auth/reset-password", { token: A.token, password: NEW_PW, confirm: NEW_PW + "x" });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.error, "Use a matching password of 8–256 characters.");
+});
+
+test("reset-password: sets the new password, returns a NEW recovery code, and the token works only once", async () => {
+  const r = await post("/api/auth/reset-password", { token: A.token, password: NEW_PW, confirm: NEW_PW });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.body.ok, true);
+  assert.match(r.body.recoveryCode, CODE_RE, "reset page shows the replacement code in the popup");
+  assert.notEqual(r.body.recoveryCode, A.code);
+  A.oldCode = A.code;
+  A.code = r.body.recoveryCode;
+
+  const again = await post("/api/auth/reset-password", { token: A.token, password: "another-pass-3", confirm: "another-pass-3" });
+  assert.equal(again.status, 400);
+  assert.equal(again.body.error, "Invalid or expired reset link.");
+});
+
+test("after a reset: old sessions are signed out and the old password and old code stop working; the new password works", async () => {
+  assert.equal((await get("/api/auth/me", { user: A })).status, 401, "cookie from before the reset is revoked");
+  assert.equal((await get("/api/auth/me", { user: B })).status, 200, "other students are unaffected");
+
+  const oldPw = await post("/api/auth/login", { email: A.email, password: PW });
+  assert.equal(oldPw.status, 401);
+  const oldCode = await post("/api/auth/recover", { email: A.email, code: A.oldCode });
+  assert.equal(oldCode.status, 401, "recovery codes are single-use");
+
+  const r = await post("/api/auth/login", { email: A.email, password: NEW_PW });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.body, { user: { name: A.name, email: A.email.toLowerCase() } });
+  A.cookie = cookieFrom(r).header;
+  assert.equal((await get("/api/auth/me", { user: A })).status, 200);
+});
+
+test("typing the recovery code as the password at log-in returns a reset token instead of a session", async () => {
+  const r = await post("/api/auth/login", { email: A.email, password: A.code });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(Object.keys(r.body), ["resetToken"]);
+  assert.match(r.body.resetToken, /^[0-9a-f]{64}$/);
+  assert.equal(r.setCookies.length, 0);
+});
+
+test("the unused email-reset endpoint fails safely; malformed reset tokens are rejected", async () => {
   const f = await post("/api/auth/forgot-password", { email: A.email });
   if (f.status === 200) {
     // Email is configured on this server: the reply must not reveal whether the account exists.
@@ -455,8 +549,15 @@ test("logout clears the auth cookie", async () => {
 
 test.todo("logout should revoke the session server-side (backlog R03: an old cookie still works after logout until it expires)");
 
-test("auth endpoints are rate-limited: the 11th attempt in 5 minutes is refused", async () => {
-  assert.equal(authCalls, 10, "this file must use exactly 10 auth calls before this test — update the budget if you add more");
-  const r = await post("/api/auth/login", { email: A.email, password: PW });
+test("auth endpoints are rate-limited: the call after the per-IP budget is refused", async () => {
+  assert.ok(authCalls <= AUTH_LIMIT, `used ${authCalls} auth calls but SA_AUTH_RATE_LIMIT is ${AUTH_LIMIT}`);
+  while (authCalls < AUTH_LIMIT) {
+    const ok = await post("/api/auth/login", { email: A.email, password: "not-the-password" });
+    assert.equal(ok.status, 401, `refused too early, after ${authCalls} calls`);
+  }
+  expect429 = true;
+  const r = await post("/api/auth/login", { email: A.email, password: NEW_PW });
   assert.equal(r.status, 429);
+  const rec = await post("/api/auth/recover", { email: A.email, code: A.code });
+  assert.equal(rec.status, 429, "recovery shares the same limit, so codes can't be brute-forced");
 });

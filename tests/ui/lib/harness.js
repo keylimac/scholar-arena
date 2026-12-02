@@ -12,6 +12,22 @@ const { FakeApi } = require("./fake-api");
 const WWW = path.resolve(__dirname, "../../../wwwroot");
 const DEFAULT_NOW = "2026-11-25T10:30:00"; // a Wednesday
 
+// jsdom can't actually leave a page, and its "not implemented: navigation" error
+// doesn't say where the page tried to go. Record the target URL of every
+// location.href / assign / replace so tests can check it (e.g. that the reset
+// token is handed to reset-password.html). Best effort: if jsdom's internals
+// change, `navigatedTo` stays empty and `navigations` still counts attempts.
+try {
+  const LocationImpl = require("jsdom/lib/jsdom/living/window/Location-impl.js").implementation;
+  const { serializeURL } = require("whatwg-url");
+  const original = LocationImpl.prototype._locationObjectNavigate;
+  LocationImpl.prototype._locationObjectNavigate = function (url, opts) {
+    const win = this._relevantDocument && this._relevantDocument._defaultView;
+    if (win && Array.isArray(win.__navigatedTo)) win.__navigatedTo.push(serializeURL(url));
+    return original.call(this, url, opts);
+  };
+} catch (_) { /* navigation targets just won't be recorded */ }
+
 function freezeClock(win, isoLocal) {
   const RealDate = win.Date;
   const fixed = new RealDate(isoLocal).getTime();
@@ -52,6 +68,8 @@ async function loadPage(o = {}) {
     virtualConsole: vc,
   });
   const win = dom.window;
+  const navigatedTo = [];
+  win.__navigatedTo = navigatedTo;
   freezeClock(win, o.now || DEFAULT_NOW);
   win.fetch = api.fetch;
   win.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
@@ -72,13 +90,13 @@ async function loadPage(o = {}) {
   // automatically because they aren't elements).
   const scripts = [...win.document.querySelectorAll("script[src]")].map((s) => s.getAttribute("src"));
   for (const src of scripts) {
-    const file = path.join(WWW, src.replace(/^\//, ""));
+    const file = path.join(WWW, src.replace(/^\//, "").replace(/[?#].*$/, "")); // drop ?v= cache-busters
     win.eval(fs.readFileSync(file, "utf8") + "\n//# sourceURL=" + src);
   }
   await settle();
 
   const h = {
-    dom, win, doc: win.document, api, navigations, errors, confirms, filePickers, scripts,
+    dom, win, doc: win.document, api, navigations, navigatedTo, errors, confirms, filePickers, scripts,
     $: (sel, root) => (root || win.document).querySelector(sel),
     $$: (sel, root) => [...(root || win.document).querySelectorAll(sel)],
     setConfirm(v) { confirmAnswer = v; },

@@ -132,6 +132,11 @@ jobs:
           --health-retries 20
     env:
       SA_BASE_URL: http://127.0.0.1:5080
+      # The API tests walk the whole recovery-code reset flow, which needs more than the
+      # production limit of 10 auth calls per IP per 5 minutes. The server gets a higher
+      # limit (AUTH_RATE_LIMIT below) and the tests are told what it is so the final
+      # test can still prove the limit is enforced.
+      SA_AUTH_RATE_LIMIT: "30"
     steps:
       - uses: actions/checkout@v4
 
@@ -159,8 +164,10 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Production
           MONGODB_URI: mongodb://localhost:27017
           MONGODB_DB: scholararena_ci_${{ github.run_id }}_${{ github.run_attempt }}
+          AUTH_RATE_LIMIT: ${{ env.SA_AUTH_RATE_LIMIT }}
           # No ANTHROPIC_API_KEY / RESEND_API_KEY on purpose: the tests check those
-          # features fail safely when they aren't configured.
+          # features fail safely when they aren't configured. (Password reset uses the
+          # one-time recovery code, which needs no email provider.)
         run: |
           nohup dotnet ScholarArena.dll --urls "$SA_BASE_URL" > "$GITHUB_WORKSPACE/server.log" 2>&1 &
           echo "Waiting for $SA_BASE_URL/api/health …"

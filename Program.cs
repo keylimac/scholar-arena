@@ -75,13 +75,17 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 
 // Per-IP throttling plus a per-account two-minute email cooldown in UserStore.
+// AUTH_RATE_LIMIT (calls per IP per 5 minutes) defaults to 10. CI raises it so the
+// API tests can walk the whole recovery-code flow before proving the limit works.
+var authPermitLimit = int.TryParse(builder.Configuration["AUTH_RATE_LIMIT"], out var configuredLimit) && configuredLimit > 0
+    ? configuredLimit : 10;
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 10, Window = TimeSpan.FromMinutes(5), QueueLimit = 0, AutoReplenishment = true
+            PermitLimit = authPermitLimit, Window = TimeSpan.FromMinutes(5), QueueLimit = 0, AutoReplenishment = true
         }));
 });
 
@@ -109,7 +113,7 @@ app.Use(async (ctx, next) =>
     // APIs (including AI generation) must have a verified server cookie.
     var path = ctx.Request.Path.Value;
     var publicApi = path is "/api/health" or "/api/auth/signup" or "/api/auth/login"
-        or "/api/auth/forgot-password" or "/api/auth/reset-password";
+        or "/api/auth/forgot-password" or "/api/auth/reset-password" or "/api/auth/recover";
     if (ctx.Request.Path.StartsWithSegments("/api") && !publicApi &&
         ctx.User.Identity?.IsAuthenticated != true)
     {
@@ -123,6 +127,7 @@ app.Use(async (ctx, next) =>
         !ctx.Request.Path.StartsWithSegments("/api/auth/login") &&
         !ctx.Request.Path.StartsWithSegments("/api/auth/forgot-password") &&
         !ctx.Request.Path.StartsWithSegments("/api/auth/reset-password") &&
+        !ctx.Request.Path.StartsWithSegments("/api/auth/recover") &&
         ctx.Request.Headers["X-SA-Request"] != "1")
     {
         ctx.Response.StatusCode = 403;
@@ -132,7 +137,20 @@ app.Use(async (ctx, next) =>
     await next(ctx);
 });
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// Pages, scripts and styles must be revalidated on every load. Without this the
+// browser may reuse an old login.js for hours after an update (it has no
+// Cache-Control header, so the browser guesses), and new behaviour such as the
+// sign-up recovery-code popup silently doesn't appear. "no-cache" still lets the
+// browser keep the file; it just checks the ETag first (a cheap 304).
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var ext = Path.GetExtension(ctx.File.Name);
+        if (ext is ".html" or ".js" or ".css")
+            ctx.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 
 // ── gen-deck: SCHOLAR writes fresh flashcards for a subject. ──
 // POST /api/academics/gen-deck — called by the flashcards UI (tutor.js) when the
@@ -269,15 +287,15 @@ app.MapPost("/api/auth/signup", async (HttpContext ctx, AuthRequest body, UserSt
         if (await store.FindByEmailAsync(email, ct) is not null)
             return Results.Json(new { error = "An account with that email already exists." }, statusCode: 409);
 
-        var user = await store.CreateAsync(name, email, body.Password!, ct);
+        var (user, recoveryCode) = await store.CreateWithRecoveryAsync(name, email, body.Password!, ct);
         await SignInStudent(ctx, user, body.Remember ?? true);
-        return Results.Json(new { user = new { name = user.Name, email = user.Email } });
+        return Results.Json(new { user = new { name = user.Name, email = user.Email }, recoveryCode });
     }
     catch (MongoDB.Driver.MongoWriteException e) when (e.WriteError?.Category == MongoDB.Driver.ServerErrorCategory.DuplicateKey)
     {
         return Results.Json(new { error = "An account with that email already exists." }, statusCode: 409);
     }
-    catch (Exception e)
+    catch (Exception)
     {
         return Results.Json(new { error = "Could not create the account." }, statusCode: 502);
     }
@@ -298,13 +316,28 @@ app.MapPost("/api/auth/login", async (HttpContext ctx, AuthRequest body, UserSto
     try
     {
         var user = await store.FindByEmailAsync(email, ct);
-        if (user is null || !UserStore.VerifyPassword(body.Password!, user.PasswordHash))
+        if (user is null)
             return Results.Json(new { error = "Invalid email or password." }, statusCode: 401);
 
+        if (!UserStore.VerifyPassword(body.Password!, user.PasswordHash))
+        {
+            // The recovery code can be typed as the password. It doesn't log in,
+            // it sends the student to the reset screen.
+            if (UserStore.CodeMatches(user, body.Password))
+            {
+                var (token, digest) = NewResetToken();
+                if (await store.IssueRecoveryTokenAsync(user.Email, digest, ct))
+                    return Results.Json(new { resetToken = token });
+            }
+            return Results.Json(new { error = "Invalid email or password." }, statusCode: 401);
+        }
+
         await SignInStudent(ctx, user, body.Remember ?? false);
-        return Results.Json(new { user = new { name = user.Name, email = user.Email } });
+        // Older accounts get their first recovery code the next time they log in
+        string? newCode = string.IsNullOrEmpty(user.RecoveryHash) ? await store.RotateRecoveryAsync(user.Email, ct) : null;
+        return Results.Json(new { user = new { name = user.Name, email = user.Email }, recoveryCode = newCode });
     }
-    catch (Exception e)
+    catch (Exception)
     {
         return Results.Json(new { error = "Sign-in is temporarily unavailable." }, statusCode: 502);
     }
@@ -370,6 +403,32 @@ app.MapPost("/api/auth/forgot-password", async (ForgotPasswordRequest body, User
     return Results.Json(new { message });
 }).RequireRateLimiting("auth");
 
+// POST /api/auth/recover - email + recovery code. If they match, returns a reset token.
+app.MapPost("/api/auth/recover", async (RecoverRequest body, UserStore users, CancellationToken ct) =>
+{
+    if (!users.Enabled) return Results.Json(new { error = "Account database unavailable." }, statusCode: 503);
+    const string mismatch = "That email and recovery code don't match.";
+    if (!LooksLikeEmail(body.Email) || string.IsNullOrWhiteSpace(body.Code))
+        return Results.Json(new { error = mismatch }, statusCode: 400);
+    try
+    {
+        var user = await users.FindByEmailAsync(body.Email!, ct);
+        if (user is null || !UserStore.CodeMatches(user, body.Code))
+            return Results.Json(new { error = mismatch }, statusCode: 401);
+        var (token, digest) = NewResetToken();
+        if (!await users.IssueRecoveryTokenAsync(user.Email, digest, ct))
+            return Results.Json(new { error = mismatch }, statusCode: 401);
+        return Results.Json(new { resetToken = token });
+    }
+    catch { return Results.Json(new { error = "Recovery is temporarily unavailable." }, statusCode: 503); }
+}).RequireRateLimiting("auth");
+
+static (string Token, string Digest) NewResetToken()
+{
+    var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+    return (token, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))));
+}
+
 app.MapPost("/api/auth/reset-password", async (ResetPasswordRequest body, UserStore users, CancellationToken ct) =>
 {
     if (!users.Enabled) return Results.Json(new { error = "Account database unavailable." }, statusCode: 503);
@@ -381,8 +440,8 @@ app.MapPost("/api/auth/reset-password", async (ResetPasswordRequest body, UserSt
     var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body.Token.ToLowerInvariant())));
     try
     {
-        var used = await users.ConsumeResetTokenAsync(digest, body.Password!, ct);
-        return used ? Results.Json(new { ok = true }) :
+        var newCode = await users.ResetPasswordAsync(digest, body.Password!, ct);
+        return newCode is not null ? Results.Json(new { ok = true, recoveryCode = newCode }) :
             Results.Json(new { error = "Invalid or expired reset link." }, statusCode: 400);
     }
     catch { return Results.Json(new { error = "Password could not be updated." }, statusCode: 503); }
@@ -874,6 +933,7 @@ record ScholarRequest(string? Message, ScholarHistoryItem[]? History, string? Cl
 record AuthRequest(string? Name, string? Email, string? Password, bool? Remember = null);
 record ForgotPasswordRequest(string? Email);
 record ResetPasswordRequest(string? Token, string? Password, string? Confirm);
+record RecoverRequest(string? Email, string? Code);
 record GameCharRequest(string? CharacterId);
 record StudySessionReq(string? RefId, int? Seconds);
 record QuizDoneReq(string? RefId, int? QuestionCount);
