@@ -28,3 +28,10 @@ memory/
 /scholar-arena-themed/
 /scholar-arena-logo.png
 /scholar-arena-sidebar.png
+
+# test tooling / CI output
+node_modules/
+TestResults/
+out/
+*.trx
+server.log

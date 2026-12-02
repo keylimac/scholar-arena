@@ -142,6 +142,16 @@
         return;
       }
 
+      // Recovery code typed as the password: go to the reset screen
+      if (j.resetToken) {
+        window.location.href = "/reset-password.html?token=" + encodeURIComponent(j.resetToken);
+        return;
+      }
+      // New accounts (and older ones with no code yet) see their recovery code first
+      if (j.recoveryCode && typeof showRecoveryCode === "function") {
+        showRecoveryCode(j.recoveryCode, function () { window.location.href = "/"; });
+        return;
+      }
       // The server issues an HttpOnly cookie; never keep an auth token in localStorage.
       window.location.href = "/";
     } catch (_) {

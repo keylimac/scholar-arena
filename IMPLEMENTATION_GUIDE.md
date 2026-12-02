@@ -6,7 +6,7 @@ These changes update the actual uploaded ASP.NET Core 9 + MongoDB application. T
 
 | Requirement | What the user can do | Backend and frontend |
 | --- | --- | --- |
-| R04 Reset password | Click Forgot password, request a link, choose a new password, and sign back in | `UserStore.cs`, `ResetEmailSender.cs`, `Program.cs`, `forgot-password.html`, `reset-password.html`, `password.js` |
+| R04 Reset password | Save the one-time recovery code shown at sign-up; on Forgot password enter email + code (or type the code as the password on login), choose a new password, save the new code, and sign back in | `UserStore.cs`, `Program.cs` (`/api/auth/recover`, `/api/auth/reset-password`), `forgot-password.html`, `reset-password.html`, `password.js`, `recovery-modal.js`, `login.js` |
 | R09 Enter available study times | Add, remove, and save weekly availability windows | `Models/StudyPlan.cs`, `StudyAvailabilityStore.cs`, `planner.js` |
 | R10 Recommend study times | Preview up to 14 30–45 minute study blocks over the next seven days, with class and calendar conflicts excluded | `StudyPlanner.cs`, `POST /api/study/recommendations` |
 | R11 Account for course workload | Set estimated minutes per assignment; earlier due dates take precedence and existing scheduled study minutes are counted | `Assignment.cs`, `AssignmentStore.cs`, `assignments.js`, `StudyPlanner.cs` |
@@ -23,9 +23,9 @@ dotnet run --urls http://localhost:5199
 
 Open `http://localhost:5199` and sign up/log in. Without MongoDB, account and study-planner operations cannot work. AI keys are not needed for any of these five requirements.
 
-## Enable real password-reset emails
+## Optional: password-reset emails (not used)
 
-R04 is only operational when you configure an email provider. This implementation uses the [Resend Email API](https://resend.com/docs/send-with-curl) directly over HTTPS and does not need another NuGet package.
+R04 works without any email provider: it uses the one-time recovery code shown when the account is created (and after every reset). The older email endpoint `/api/auth/forgot-password` is still in the code but no page calls it. If the team ever wants emailed links as well, this implementation uses the [Resend Email API](https://resend.com/docs/send-with-curl) directly over HTTPS and does not need another NuGet package.
 
 Create a Resend API key, verify the sending domain, then provide **server-side** environment variables (never check the key into Git):
 
@@ -87,7 +87,7 @@ The password test covers HTTP request bodies, reset token handling, success/fail
 
 1. Sign up for account A, log in, log out, and verify `/api/auth/me` returns 401 without a cookie. Setting `X-Student: A` without a cookie must **not** grant access.
 2. Log in as A; save availability and an assignment, log out; log in as B; verify B cannot read/edit A's data (R30 ownership).
-3. Ask for a reset email for A, follow it, set a new password, confirm the old password fails and the new password succeeds. Confirm the same reset token fails on the second use and an old session cookie is rejected.
+3. Sign up account A and note the recovery code from the popup. On Forgot password enter A's email + code, set a new password, save the NEW code from the popup, confirm the old password and old code fail and the new password succeeds. Confirm the reset page can't be reused and an old session cookie is rejected. Also try typing the code as the password on the login page: it must open the reset page, not log in.
 4. Try overlapping weekly availability windows and invalid study session lengths: expect HTTP 400. Test collisions with class meetings and events: expect HTTP 409 when saving.
 5. Save a suggested session, confirm it appears in Calendar, edit it, and delete it. Regenerate and verify remaining effort changes.
 6. In your actual deployed environment, check HTTPS, email deliverability, production Data Protection key persistence and system/application logs.
