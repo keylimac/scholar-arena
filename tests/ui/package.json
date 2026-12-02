@@ -1,0 +1,13 @@
+{
+  "name": "scholar-arena-ui-tests",
+  "private": true,
+  "description": "Browser-level UI tests for wwwroot (jsdom + node:test). Run: npm ci && npm test",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-reporter=spec \"specs/*.test.js\"",
+    "test:api": "node --test --test-concurrency=1 --test-reporter=spec \"api/*.test.js\""
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

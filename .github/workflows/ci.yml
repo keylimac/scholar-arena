@@ -1,0 +1,214 @@
+# Scholar Arena CI — runs on every push and every pull request.
+#
+#   backend      build the ASP.NET app, run xUnit unit tests + the schedule/dashboard smoke test
+#   ui           syntax-check wwwroot JS, run the jsdom UI tests (real pages, fake backend)
+#   integration  publish the app, start it against a real MongoDB, run the API tests over HTTP
+#   checks       single pass/fail gate — make THIS the required status check on main
+#
+# To make "only working code reaches main" a rule, not a hope:
+#   Settings → Branches → Add rule for `main` → Require a pull request before merging,
+#   Require status checks to pass → select "checks", and block force pushes.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch cancels the older, now-pointless run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: "9.0.x"
+  NODE_VERSION: "22"
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  backend:
+    name: Backend — build + unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: |
+          dotnet restore ScholarArena.csproj
+          dotnet restore tests/ScholarArena.Tests/ScholarArena.Tests.csproj
+          dotnet restore tests/ScheduleDashboardSmoke/ScheduleDashboardSmoke.csproj
+
+      - name: Build app
+        run: dotnet build ScholarArena.csproj -c Release --no-restore
+
+      - name: Unit tests (xUnit)
+        run: >
+          dotnet test tests/ScholarArena.Tests/ScholarArena.Tests.csproj
+          -c Release --no-restore
+          --logger "trx;LogFileName=unit-tests.trx"
+          --logger "console;verbosity=normal"
+          --results-directory TestResults
+
+      - name: Schedule import + dashboard smoke test
+        run: dotnet run --project tests/ScheduleDashboardSmoke/ScheduleDashboardSmoke.csproj -c Release --no-restore
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: TestResults/
+          if-no-files-found: ignore
+
+  ui:
+    name: UI — jsdom tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tests/ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: tests/ui/package-lock.json
+
+      - name: Install test tooling
+        run: npm ci
+
+      - name: Syntax-check every browser script
+        run: for f in ../../wwwroot/js/*.js; do node --check "$f" || exit 1; done
+
+      - name: UI tests
+        run: >
+          node --test --test-concurrency=1
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=junit --test-reporter-destination=ui-tests.xml
+          "specs/**/*.test.js"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-results
+          path: tests/ui/ui-tests.xml
+          if-no-files-found: ignore
+
+  integration:
+    name: Integration — real server + MongoDB
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      SA_BASE_URL: http://127.0.0.1:5080
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish app
+        run: dotnet publish ScholarArena.csproj -c Release -o out
+
+      - name: Start server
+        working-directory: out
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          MONGODB_URI: mongodb://localhost:27017
+          MONGODB_DB: scholararena_ci_${{ github.run_id }}_${{ github.run_attempt }}
+          # No ANTHROPIC_API_KEY / RESEND_API_KEY on purpose: the tests check those
+          # features fail safely when they aren't configured.
+        run: |
+          nohup dotnet ScholarArena.dll --urls "$SA_BASE_URL" > "$GITHUB_WORKSPACE/server.log" 2>&1 &
+          echo "Waiting for $SA_BASE_URL/api/health …"
+          for i in $(seq 1 60); do
+            if curl -fsS "$SA_BASE_URL/api/health" > /dev/null 2>&1; then echo "Server is up."; exit 0; fi
+            sleep 1
+          done
+          echo "::error::Server did not become healthy within 60s"
+          cat "$GITHUB_WORKSPACE/server.log"
+          exit 1
+
+      - name: API tests
+        working-directory: tests/ui
+        run: >
+          node --test --test-concurrency=1
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=junit --test-reporter-destination=api-tests.xml
+          "api/**/*.test.js"
+
+      - name: Server log (on failure)
+        if: failure()
+        run: cat server.log || true
+
+      - name: Upload results + server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-results
+          path: |
+            tests/ui/api-tests.xml
+            server.log
+          if-no-files-found: ignore
+
+  checks:
+    name: checks
+    if: always()
+    needs: [backend, ui, integration]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs must pass
+        run: |
+          echo "backend:     ${{ needs.backend.result }}"
+          echo "ui:          ${{ needs.ui.result }}"
+          echo "integration: ${{ needs.integration.result }}"
+          if [ "${{ needs.backend.result }}" != "success" ] || \
+             [ "${{ needs.ui.result }}" != "success" ] || \
+             [ "${{ needs.integration.result }}" != "success" ]; then
+            echo "::error::One or more CI jobs failed or were cancelled."
+            exit 1
+          fi
+          echo "All checks passed."
