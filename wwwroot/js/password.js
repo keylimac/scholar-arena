@@ -14,6 +14,9 @@
     var body, path;
     if (mode === "forgot") {
       path = "/api/auth/forgot-password"; body = { email: document.getElementById("email").value.trim() };
+    } else if (mode === "recover") {
+      path = "/api/auth/recover";
+      body = { email: document.getElementById("email").value.trim(), code: document.getElementById("code").value.trim() };
     } else {
       path = "/api/auth/reset-password";
       var password = document.getElementById("password").value, confirm = document.getElementById("confirm").value;
@@ -26,11 +29,16 @@
       var data = await response.json().catch(function () { return {}; });
       if (!response.ok) { report(data.error || "Request failed. Try again.", false); return; }
       if (mode === "forgot") report(data.message || "Check your email for a reset link.", true);
-      else {
+      else if (mode === "recover") {
+        location.href = "/reset-password.html?token=" + encodeURIComponent(data.resetToken || "");
+      } else {
         report("Password changed. You can now sign in with the new password.", true);
         form.hidden = true;
+        // The old code no longer works, so show the new one
+        if (data.recoveryCode && typeof showRecoveryCode === "function")
+          showRecoveryCode(data.recoveryCode, function () { location.href = "/login.html"; });
       }
     } catch (_) { report("Cannot reach the server.", false); }
-    finally { if (!form.hidden) button.disabled = false; }
+    finally { if (!form.hidden && mode !== "recover") button.disabled = false; }
   });
 })();
