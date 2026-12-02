@@ -40,7 +40,8 @@ test("month view: header, Monday-first 6×7 grid, today highlighted and selected
   assert.ok(cells[0].classList.contains("out"));
   assert.ok(cell(h, "2026-11-25").classList.contains("today"));
   assert.ok(cell(h, "2026-11-25").classList.contains("sel"));
-  assert.deepEqual(h.$$(".cal-dow span").map((s) => s.textContent).slice(0, 2), ["SUN", "MON"].slice(0, 2));
+  // Header must line up with the Monday-first grid (it used to start on SUN over a Monday column).
+  assert.deepEqual(h.$$(".cal-dow span").map((s) => s.textContent), ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]);
   h.close();
 });
 
