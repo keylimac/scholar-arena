@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using MongoDB.Driver;
 using ScholarArena.Models;
 
@@ -79,6 +80,88 @@ public sealed class UserStore
         };
         await _users.InsertOneAsync(user, cancellationToken: ct);
         return user;
+    }
+
+    // Letters and digits that are easy to read (no 0/O, 1/I/L, U)
+    private const string CodeChars = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+
+    /// <summary>Makes a code like K7QM-2XTP-W9NA-4RDE.</summary>
+    public static string NewRecoveryCode()
+    {
+        var chars = new char[16];
+        for (int i = 0; i < chars.Length; i++)
+            chars[i] = CodeChars[RandomNumberGenerator.GetInt32(CodeChars.Length)];
+        var s = new string(chars);
+        return $"{s[..4]}-{s[4..8]}-{s[8..12]}-{s[12..]}";
+    }
+
+    // Ignore case, dashes and spaces when comparing codes
+    public static string NormalizeCode(string? code) =>
+        new string((code ?? "").Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+
+    public static string HashRecovery(string code) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(NormalizeCode(code))));
+
+    public static bool CodeMatches(User user, string? code)
+    {
+        if (string.IsNullOrEmpty(user.RecoveryHash)) return false;
+        var clean = NormalizeCode(code);
+        if (clean.Length != 16) return false;
+        var typed = Encoding.UTF8.GetBytes(HashRecovery(clean));
+        var stored = Encoding.UTF8.GetBytes(user.RecoveryHash);
+        return typed.Length == stored.Length && CryptographicOperations.FixedTimeEquals(typed, stored);
+    }
+
+    /// <summary>Creates an account and its first recovery code. The code is only returned here, never stored.</summary>
+    public async Task<(User User, string Code)> CreateWithRecoveryAsync(string name, string email, string password, CancellationToken ct = default)
+    {
+        var code = NewRecoveryCode();
+        var user = new User
+        {
+            Name = name.Trim(),
+            Email = Normalize(email),
+            PasswordHash = HashPassword(password),
+            AuthVersion = Guid.NewGuid().ToString("N"),
+            RecoveryHash = HashRecovery(code),
+            CreatedAt = DateTime.UtcNow,
+        };
+        await _users.InsertOneAsync(user, cancellationToken: ct);
+        return (user, code);
+    }
+
+    /// <summary>Gives an account a new recovery code (used for accounts made before codes existed).</summary>
+    public async Task<string> RotateRecoveryAsync(string email, CancellationToken ct = default)
+    {
+        var code = NewRecoveryCode();
+        await _users.UpdateOneAsync(u => u.Email == Normalize(email),
+            Builders<User>.Update.Set(u => u.RecoveryHash, HashRecovery(code)), cancellationToken: ct);
+        return code;
+    }
+
+    /// <summary>Saves a reset token that lasts 15 minutes. Called after a correct recovery code.</summary>
+    public async Task<bool> IssueRecoveryTokenAsync(string email, string tokenDigest, CancellationToken ct = default)
+    {
+        var result = await _users.UpdateOneAsync(u => u.Email == Normalize(email),
+            Builders<User>.Update.Set(u => u.ResetHash, tokenDigest)
+                .Set(u => u.ResetExpiresAt, DateTime.UtcNow.AddMinutes(15)), cancellationToken: ct);
+        return result.ModifiedCount == 1;
+    }
+
+    /// <summary>
+    /// Uses up a reset token, sets the new password and makes a new recovery code.
+    /// Returns the new code, or null if the token is wrong or expired.
+    /// </summary>
+    public async Task<string?> ResetPasswordAsync(string tokenHash, string newPassword, CancellationToken ct = default)
+    {
+        var code = NewRecoveryCode();
+        var filter = Builders<User>.Filter.Eq(u => u.ResetHash, tokenHash) &
+                     Builders<User>.Filter.Gt(u => u.ResetExpiresAt, DateTime.UtcNow);
+        var update = Builders<User>.Update.Set(u => u.PasswordHash, HashPassword(newPassword))
+            .Set(u => u.AuthVersion, Guid.NewGuid().ToString("N"))
+            .Set(u => u.RecoveryHash, HashRecovery(code))
+            .Unset(u => u.ResetHash).Unset(u => u.ResetExpiresAt).Unset(u => u.ResetRequestedAt);
+        var result = await _users.UpdateOneAsync(filter, update, cancellationToken: ct);
+        return result.ModifiedCount == 1 ? code : null;
     }
 
     /// <summary>Stores only a SHA-256 digest of an emailed reset token. Cooldown prevents repeated messages.</summary>
