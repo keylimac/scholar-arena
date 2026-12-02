@@ -1,0 +1,595 @@
+/* ═══════════════════════════════════════════════════════
+   SCHOLAR ARENA — app shell (7-tab workspace)
+   ETSU navy #041E42 / gold #FFC72C. Vanilla, no build.
+   ═══════════════════════════════════════════════════════ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+/* ── theme variables ──
+   All the colors, the corner radius, the shadow, and the sidebar width
+   live here as CSS variables so they're set in one place. Change a value
+   here and it updates everywhere it's used (var(--navy), var(--gold), …).
+   navy + gold are the ETSU brand colors; the "-soft" ones are the pale
+   tints used for card/chip backgrounds. */
+:root{
+  --navy:#041E42; --navy-2:#06152e; --navy-soft:#0E2F5A;
+  --gold:#FFC72C; --gold-2:#E7A700; --gold-soft:#FFF3D0;
+  --bg:#EEF0F4; --surface:#FFFFFF;
+  --ink:#0F1E38; --body:#53617A; --muted:#8A97AC;
+  --line:#E7EAF0; --line-2:#DDE2EA;
+  --green:#2FA36B; --green-soft:#E4F4EC;
+  --blue:#2F7DC4; --blue-soft:#E6F0F9;
+  --purple:#7B5BC6; --purple-soft:#EEE9F9;
+  --red:#D5484D; --red-soft:#FBEAEA;
+  --rad:16px;
+  --shadow:0 1px 2px rgba(4,30,66,.05), 0 8px 24px -14px rgba(4,30,66,.22);
+  --sidebar:248px;
+}
+/* ── base resets + shared helpers ── */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:'Inter',ui-sans-serif,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased}
+svg{display:block}
+button{font-family:inherit;cursor:pointer}
+a{color:inherit;text-decoration:none}
+.hidden{display:none!important}  /* add this class in JS to hide anything. */
+
+/* ── layout ──
+   The whole app is a flex row: fixed-width sidebar + a flexible main
+   column that holds the topbar and content. */
+.app{display:flex;min-height:100vh}
+.main-col{flex:1;min-width:0;display:flex;flex-direction:column}
+
+/* ── sidebar + nav ──
+   Sticky navy column on the left. Adding the class "collapsed" to .app
+   shrinks it to just the icons (see the .app.collapsed rules below), and
+   on phones it becomes a slide-in drawer (see the bottom media query). */
+.sidebar{width:var(--sidebar);flex-shrink:0;position:sticky;top:0;align-self:flex-start;height:100vh;
+  background:linear-gradient(180deg,var(--navy) 0%,var(--navy-2) 72%);color:#CFE0F2;display:flex;flex-direction:column;overflow:hidden;transition:width .18s ease}
+.app.collapsed .sidebar{width:78px}
+.brand{display:flex;align-items:center;gap:11px;padding:20px 18px 18px;position:relative;z-index:2}
+/* image-rendering:pixelated keeps the little pixel-art logo crisp and
+   blocky instead of blurry when the browser scales it. You'll see this
+   same trick on every pixel-art image in the app. */
+.brand img{width:40px;height:40px;object-fit:contain;flex-shrink:0;image-rendering:pixelated}
+.brand .bt{line-height:1.05;white-space:nowrap;overflow:hidden}
+.brand .bt b{display:block;font-size:17px;font-weight:800;color:#fff}
+.brand .bt span{font-size:10.5px;color:#8FA8CC;letter-spacing:.02em}
+.app.collapsed .brand .bt{display:none}
+.nav{padding:6px 12px;display:flex;flex-direction:column;gap:3px;position:relative;z-index:2}
+.nav button{display:flex;align-items:center;gap:13px;width:100%;padding:11px 13px;border:none;background:transparent;border-radius:11px;
+  font-size:14px;font-weight:600;color:#AEC2DE;text-align:left;transition:background .14s,color .14s}
+.nav button svg{width:20px;height:20px;stroke-width:1.9;flex-shrink:0}
+.nav button:hover{background:rgba(255,255,255,.07);color:#fff}
+/* the current tab's button — gold highlight with a soft gold glow. */
+.nav button.active{background:var(--gold);color:#3A2A05;box-shadow:0 6px 16px -6px rgba(255,199,44,.6)}
+.app.collapsed .nav button{justify-content:center;padding:11px 0}
+.app.collapsed .nav .lbl{display:none}
+.sidebar .spacer{flex:1}
+.sidebar .campus{width:100%;height:150px;position:relative;z-index:1}
+.sidebar .campus img{width:100%;height:100%;object-fit:cover;object-position:center 73%}
+/* the ::after is a navy-to-transparent gradient laid over the photo so it
+   fades smoothly into the sidebar instead of ending in a hard edge. */
+.sidebar .campus::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--navy-2),transparent 45%)}
+.app.collapsed .sidebar .campus{display:none}
+
+/* ── topbar ──
+   The bar across the top of the main column. It's sticky (stays put while
+   the content scrolls) and semi-transparent with a blur behind it. */
+.topbar{position:sticky;top:0;z-index:15;display:flex;align-items:center;gap:16px;padding:14px 26px;background:rgba(238,240,244,.86);backdrop-filter:blur(8px);border-bottom:1px solid var(--line-2)}
+.topbar .collapse{width:38px;height:38px;border-radius:10px;border:1px solid var(--line-2);background:#fff;display:grid;place-items:center;color:var(--body);flex-shrink:0}
+.topbar .collapse svg{width:18px;height:18px;stroke-width:2}
+.topbar .title{min-width:0}
+.topbar .title h1{font-size:21px;font-weight:800;margin:0;letter-spacing:-.01em}
+.topbar .title p{font-size:12.5px;color:var(--muted);margin:1px 0 0}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+
+/* ── topbar economy (coins, level badge) ──
+   The right-side pills. ".pill" is the coin balance; ".lvl" is the level
+   badge with the XP progress bar. .coin uses the pixel-art coin PNG as a
+   background image (again kept crisp with image-rendering:pixelated). */
+.pill{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 13px;border-radius:11px;border:1px solid var(--line-2);background:#fff;font-weight:700;color:var(--ink);font-size:13.5px}
+.pill:hover{border-color:var(--gold)}
+.pill .coin{width:20px;height:20px;background:url(/img/icons/gold-coin.png) center/contain no-repeat;image-rendering:pixelated;display:inline-block;flex-shrink:0}
+.lvl{display:inline-flex;align-items:center;gap:9px;height:40px;padding:0 13px 0 9px;border-radius:11px;border:1px solid var(--line-2);background:#fff}
+.lvl .hex{width:26px;height:28px;flex-shrink:0}
+.lvl .lvl-badge{width:32px;height:32px;flex-shrink:0;object-fit:contain;image-rendering:pixelated}
+.lvl .lt{line-height:1.05;text-align:left}
+.lvl .lt b{font-size:12.5px;font-weight:800;color:var(--ink);display:block}
+/* the XP bar: the <i> inside is the gold fill; JS sets its width (0-100%)
+   to show how far you are into the current level. */
+.lvl .bar{width:74px;height:6px;border-radius:99px;background:#E7EAF0;overflow:hidden;margin-top:3px}
+.lvl .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold-2),var(--gold));border-radius:99px}
+.iconbtn{position:relative;width:40px;height:40px;border-radius:11px;border:1px solid var(--line-2);background:#fff;display:grid;place-items:center;color:var(--ink);flex-shrink:0}
+.iconbtn svg{width:19px;height:19px;stroke-width:1.9}
+/* the little red "you have notifications" dot on the bell. */
+.iconbtn .dot{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--red);border:2px solid #fff}
+.avatar{width:40px;height:40px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;border:none;flex-shrink:0}
+
+/* ── popovers / menus ──
+   Styles the floating dropdown panels from the topbar (coin history, XP,
+   notifications, profile menu). ".row" is a line item inside one; ".mi"
+   is a menu item in the profile menu. */
+.pop{position:absolute;top:60px;right:26px;z-index:30;width:300px;background:#fff;border:1px solid var(--line-2);border-radius:14px;box-shadow:0 18px 44px -18px rgba(4,30,66,.4);padding:8px}
+.pop h4{margin:0;padding:10px 12px 8px;font-size:13px;font-weight:800}
+.pop .ph{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.pop .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:9px;font-size:13px}
+.pop .row:hover{background:#F5F6F9}
+.pop .row .l{color:var(--body);min-width:0}
+.pop .row .l b{color:var(--ink);display:block;font-weight:600}
+.pop .row .v{font-weight:700;white-space:nowrap}
+.pop .v.pos{color:var(--green)} .pop .v.neg{color:var(--red)}
+.pop .empty{padding:22px 12px;text-align:center;color:var(--muted);font-size:12.5px}
+.menu .mi{display:flex;align-items:center;gap:11px;width:100%;padding:10px 12px;border:none;background:transparent;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--ink);text-align:left}
+.menu .mi svg{width:17px;height:17px;stroke-width:1.9;color:var(--body)}
+.menu .mi:hover{background:#F5F6F9}
+.menu .sep{height:1px;background:var(--line);margin:6px 4px}
+
+/* ── content area + tab switching ──
+   Tabs are hidden by default; the one with class "on" is shown (and fades
+   in). The JS adds/removes "on" to switch tabs. */
+.content{padding:24px 26px 56px;max-width:1240px;width:100%}
+.tab{display:none}
+.tab.on{display:block;animation:fade .25s ease both}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ── shared building blocks: cards, section headers, buttons ──
+   .card is the white rounded box used all over. .btn is the gold button;
+   .btn.ghost is the white outline variant. Reuse these everywhere. */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--rad);box-shadow:var(--shadow)}
+.sec-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px}
+.sec-head h2{font-size:18px;font-weight:800;margin:0}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:11px;border:none;background:var(--gold);color:#3A2A05;font-weight:700;font-size:13.5px;transition:background .14s,transform .1s}
+.btn:hover{background:#FFD24D;transform:translateY(-1px)} .btn:active{transform:none}
+.btn svg{width:17px;height:17px;stroke-width:2.4}
+.btn.ghost{background:#fff;border:1px solid var(--line-2);color:var(--ink)}
+.btn.ghost:hover{background:#F6F7F9;border-color:var(--gold)}
+.btn[disabled]{opacity:.55;cursor:default;transform:none}
+
+/* ── dashboard tab ──
+   The welcome line (.hello), the row of 4 stat cards (.statrow / .stat),
+   and the two-column layout (.grid-2). */
+.hello{font-size:28px;font-weight:800;letter-spacing:-.02em;margin:2px 0 3px}
+.hello .sub{font-size:15px;color:var(--body);font-weight:500}
+.statrow{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:22px 0}
+.stat{display:flex;align-items:center;gap:14px;padding:16px 18px}
+.stat .ic{width:48px;height:48px;border-radius:13px;display:grid;place-items:center;flex-shrink:0}
+.stat .ic svg{width:23px;height:23px;stroke-width:1.9}
+.stat .ic.gold{background:var(--gold-soft);color:var(--gold-2)} .stat .ic.blue{background:var(--blue-soft);color:var(--blue)}
+.stat .ic.green{background:var(--green-soft);color:var(--green)} .stat .ic.purple{background:var(--purple-soft);color:var(--purple)}
+/* ".pix" icon variants hold pixel-art PNGs instead of SVG line icons,
+   so they drop the colored background and stay pixel-crisp. */
+.stat .ic.pix{background:transparent;border-radius:0}
+.stat .ic.pix img{width:46px;height:46px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 2px 3px rgba(4,30,66,.2))}
+.pxicon{image-rendering:pixelated;object-fit:contain;vertical-align:middle}
+.list-empty .ic.pix,.empty-tab .ic.pix{background:transparent;border-radius:0}
+.list-empty .ic.pix img{width:54px;height:54px}
+.empty-tab .ic.pix img{width:58px;height:58px}
+.wg-ic,.tt-ic{width:20px;height:20px;margin-right:7px}
+.lvl-row{display:flex;align-items:center;gap:12px}
+.lvl-badge-lg{width:52px;height:52px;flex-shrink:0;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 3px 5px rgba(4,30,66,.25))}
+/* ── level badge + number overlay ──
+   A pixel-art badge image with the level number drawn on top of it. The
+   wrapper is position:relative so the number (.lvlbadge-n) can sit
+   absolutely centered over the image. The number uses the arcade
+   "Press Start 2P" font, and the long text-shadow list is a trick that
+   paints a dark outline around each digit (one shadow per direction) so
+   it stays readable against any badge art. */
+.lvlbadge{position:relative;display:inline-block;flex-shrink:0;vertical-align:middle;filter:drop-shadow(0 2px 4px rgba(4,30,66,.28))}
+.lvlbadge img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block}
+.lvlbadge-n{position:absolute;left:0;right:0;top:43%;transform:translateY(-50%);text-align:center;line-height:1;
+  font-family:"Press Start 2P",ui-monospace,monospace;color:#FFD64A;pointer-events:none;letter-spacing:-.02em;
+  text-shadow:-1.5px 0 #0A1C3C,1.5px 0 #0A1C3C,0 -1.5px #0A1C3C,0 1.5px #0A1C3C,-1.5px -1.5px #0A1C3C,1.5px 1.5px #0A1C3C,1.5px -1.5px #0A1C3C,-1.5px 1.5px #0A1C3C}
+.stat .big{font-size:24px;font-weight:800;line-height:1}
+.stat .lbl{font-size:12.5px;color:var(--body);margin-top:3px}
+.grid-2{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:start}
+
+/* ── companion (dashboard) ──
+   The card showing your equipped character on a navy "stage". The .bg is
+   the chosen background image; the .hero is the pixel-art character on top
+   of it (z-index layers it above the bg). */
+.companion{padding:18px;text-align:center}
+.companion .stage{position:relative;border-radius:14px;overflow:hidden;aspect-ratio:4/3;background:linear-gradient(180deg,#0E2F5A,#041E42);display:grid;place-items:center}
+.companion .stage img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9}
+.companion .stage img.hero{position:relative;z-index:1;width:62%;image-rendering:pixelated;filter:drop-shadow(0 10px 14px rgba(0,0,0,.4))}
+.companion .nm{font-size:16px;font-weight:800;margin-top:12px}
+.companion .rl{font-size:12px;color:var(--muted);text-transform:capitalize}
+
+/* ── empty / construction states ──
+   The centered "nothing here yet" / "coming soon" placeholder a tab or
+   list shows when it has no data. */
+.empty-tab{padding:60px 24px;text-align:center;color:var(--body)}
+.empty-tab .ic{width:60px;height:60px;border-radius:16px;background:var(--gold-soft);color:var(--gold-2);display:grid;place-items:center;margin:0 auto 16px}
+.empty-tab .ic svg{width:28px;height:28px;stroke-width:1.8}
+.empty-tab h3{font-size:19px;font-weight:800;margin:0 0 6px;color:var(--ink)}
+.empty-tab p{font-size:13.5px;margin:0 auto;max-width:430px;line-height:1.6}
+
+/* ── toasts ──
+   The little pop-up messages that slide up from the bottom-center. Add
+   .good / .bad / .gold for the green / red / gold color variants. */
+.toast-wrap{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{background:var(--navy);color:#fff;padding:11px 18px;border-radius:12px;font-size:13.5px;font-weight:600;box-shadow:0 12px 30px -10px rgba(0,0,0,.5);animation:tin .25s ease both}
+.toast.good{background:#16603B} .toast.bad{background:#8E2E32} .toast.gold{background:var(--gold);color:#3A2A05}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* ── toolbar / filters (shared across tabs) ──
+   The row of controls above a list: segmented toggles (.seg), a search
+   box (.search2), and dropdowns (.selectw). ".on" marks the active
+   segment. Used by Assignments, Calendar, etc. */
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px}
+.seg{display:inline-flex;background:#fff;border:1px solid var(--line-2);border-radius:11px;padding:4px;gap:3px}
+.seg button{border:none;background:transparent;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;color:var(--body)}
+.seg button.on{background:var(--navy);color:#fff}
+.search2{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line-2);border-radius:11px;padding:9px 13px;min-width:200px;flex:1;max-width:320px}
+.search2 svg{width:16px;height:16px;color:var(--muted);stroke-width:2;flex-shrink:0}
+.search2 input{border:none;outline:none;font-family:inherit;font-size:13.5px;width:100%;color:var(--ink);background:transparent}
+.selectw{height:40px;border:1px solid var(--line-2);border-radius:11px;background:#fff;padding:0 12px;font-family:inherit;font-size:13px;font-weight:600;color:var(--ink)}
+
+/* ── assignments tab: the list ──
+   .arow is one assignment row (hover lifts it slightly); .done dims it and
+   strikes the title. .check2 is the round checkbox (add .on to tick it).
+   .chip is a small status pill — .due / .over color it for due-soon /
+   overdue. */
+.alist{display:flex;flex-direction:column;gap:10px}
+.arow{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:13px;padding:14px 16px;box-shadow:var(--shadow);transition:transform .12s,box-shadow .12s;cursor:pointer}
+.arow:hover{transform:translateY(-1px);box-shadow:0 10px 24px -14px rgba(4,30,66,.3)}
+.arow.done{opacity:.72}
+.arow.done .atitle{text-decoration:line-through;color:var(--muted)}
+.check2{width:22px;height:22px;border-radius:7px;border:2px solid #C7CDD8;flex-shrink:0;display:grid;place-items:center;background:#fff;transition:background .14s,border-color .14s}
+.check2 svg{width:13px;height:13px;stroke:#fff;stroke-width:3.2;opacity:0}
+.check2.on{background:var(--green);border-color:var(--green)} .check2.on svg{opacity:1}
+.arow .ameta{flex:1;min-width:0}
+.arow .atitle{font-size:14.5px;font-weight:700;color:var(--ink)}
+.arow .asub{font-size:12.5px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;background:#EEF1F6;color:var(--body)}
+.chip.due{background:var(--gold-soft);color:#8A5B00} .chip.over{background:var(--red-soft);color:var(--red)}
+.chip.imp-high{background:var(--red-soft);color:var(--red)} .chip.imp-low{background:#EEF1F6;color:var(--muted)}
+.arow .kebab{width:34px;height:34px;border-radius:9px;border:1px solid transparent;background:transparent;display:grid;place-items:center;color:var(--muted);flex-shrink:0}
+.arow .kebab:hover{background:#F2F4F8;border-color:var(--line-2)}
+.arow .kebab svg{width:18px;height:18px}
+.list-empty{padding:50px 20px;text-align:center;color:var(--body)}
+.list-empty .ic{width:56px;height:56px;border-radius:15px;background:var(--gold-soft);color:var(--gold-2);display:grid;place-items:center;margin:0 auto 14px}
+.list-empty .ic svg{width:26px;height:26px;stroke-width:1.8}
+
+/* ── modal / dialog (shared) ──
+   .ov is the dark full-screen overlay; .modal is the white dialog box that
+   animates in on top of it (head / body / foot sections). .fld2 is a form
+   field inside a modal — same idea as the login page's .fld. Add .bad to
+   an input to flag a validation error. */
+.ov{position:fixed;inset:0;z-index:50;background:rgba(6,16,34,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 18px;overflow-y:auto;animation:fade .18s ease both}
+.modal{width:100%;max-width:520px;background:#fff;border-radius:18px;box-shadow:0 30px 70px -24px rgba(4,30,66,.55);animation:min .2s cubic-bezier(.2,.9,.3,1) both;overflow:hidden}
+@keyframes min{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-bottom:1px solid var(--line)}
+.modal-head h3{margin:0;font-size:17px;font-weight:800}
+.modal-head .x{width:34px;height:34px;border-radius:9px;border:1px solid var(--line-2);background:#fff;display:grid;place-items:center;color:var(--body)}
+.modal-head .x svg{width:16px;height:16px;stroke-width:2.2}
+.modal-body{padding:18px 20px;max-height:62vh;overflow-y:auto}
+.modal-foot{display:flex;gap:10px;justify-content:flex-end;padding:14px 20px;border-top:1px solid var(--line);background:#FAFBFC}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.fld2{margin-bottom:14px}
+.fld2.full{grid-column:1/-1}
+.fld2 label{display:block;font-size:12.5px;font-weight:700;margin-bottom:6px}
+.fld2 input,.fld2 select,.fld2 textarea{width:100%;font-family:inherit;font-size:14px;color:var(--ink);background:#F6F7F9;border:1.5px solid var(--line-2);border-radius:10px;padding:11px 13px;outline:none;transition:border-color .14s,background .14s}
+.fld2 input:focus,.fld2 select:focus,.fld2 textarea:focus{border-color:var(--gold);background:#fff}
+.fld2 input.bad{border-color:var(--red);background:var(--red-soft)}
+.fld2 textarea{resize:vertical;min-height:72px}
+.subtasks{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.subrow{display:flex;align-items:center;gap:9px}
+.subrow .sc{width:20px;height:20px;border-radius:6px;border:2px solid #C7CDD8;flex-shrink:0;display:grid;place-items:center;cursor:pointer;background:#fff}
+.subrow .sc svg{width:12px;height:12px;stroke:#fff;stroke-width:3.2;opacity:0}
+.subrow .sc.on{background:var(--green);border-color:var(--green)} .subrow .sc.on svg{opacity:1}
+.subrow input{flex:1;border:none;background:transparent;font-family:inherit;font-size:13.5px;outline:none;color:var(--ink);padding:4px 0;border-bottom:1px dashed transparent}
+.subrow input:focus{border-bottom-color:var(--line-2)}
+.subrow.view span{flex:1;font-size:13.5px}
+.subrow.view span.done{text-decoration:line-through;color:var(--muted)}
+.subrow .rm{border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:18px;line-height:1;padding:2px 6px}
+.addsub{border:none;background:transparent;color:var(--gold-2);font-weight:700;font-size:13px;padding:4px 0;cursor:pointer}
+.dl{display:flex;gap:10px;font-size:13px;color:var(--body);margin:4px 0}
+.dl b{color:var(--ink)}
+.detail-sec{margin-top:16px}
+.detail-sec h4{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+
+/* ── My Classes tab: the card grid ──
+   3-column grid of class cards (drops to 2 columns under 1000px, see
+   below). .classcard has a colored accent .bar down its left edge; add
+   .arch to dim an archived class. */
+.class-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.classcard{position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 16px 16px 18px;box-shadow:var(--shadow);cursor:pointer;overflow:hidden;transition:transform .12s,box-shadow .12s}
+.classcard:hover{transform:translateY(-2px);box-shadow:0 12px 26px -14px rgba(4,30,66,.3)}
+.classcard.arch{opacity:.6}
+.classcard .bar{position:absolute;left:0;top:0;bottom:0;width:5px}
+.classcard .code{font-size:11px;font-weight:800;letter-spacing:.04em;color:var(--muted)}
+.classcard .cn{font-size:16px;font-weight:800;margin:3px 0 8px}
+.classcard .ci{font-size:12.5px;color:var(--body);line-height:1.6}
+.classcard .ck{position:absolute;top:10px;right:8px;width:32px;height:32px;border:none;background:transparent;border-radius:8px;display:grid;place-items:center;color:var(--muted)}
+.classcard .ck:hover{background:#F2F4F8}
+.classcard .ck svg{width:18px;height:18px}
+.classcard .foot{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;background:#EEF1F6;color:var(--body)}
+
+/* the weekly schedule rows under the class grid. */
+.sched{margin-top:24px}
+.sched .srow{display:flex;align-items:center;gap:13px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:9px;box-shadow:var(--shadow)}
+.sched .srow .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.sched .srow .st{flex:1}.sched .srow .st b{font-size:14px}.sched .srow .st span{font-size:12px;color:var(--muted)}
+.sched .srow .tm{font-size:12.5px;color:var(--body);font-weight:600}
+
+/* ── class workspace (one class opened up) ──
+   When you click into a class: a header with a back button (.ws-head), its
+   own sub-tabs (.ws-tabs, active one is .on), and the body (.ws-body) that
+   holds mini list rows, a grades table, day-of-week chips, and color
+   swatches for picking the class color. */
+.ws-head{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.ws-head .back{width:40px;height:40px;border-radius:11px;border:1px solid var(--line-2);background:#fff;display:grid;place-items:center;color:var(--body);flex-shrink:0}
+.ws-head .back svg{width:18px;height:18px;stroke-width:2.2}
+.ws-head .wt{flex:1;min-width:0}
+.ws-head .wt .code{font-size:11.5px;font-weight:800;color:var(--muted);letter-spacing:.04em}
+.ws-head .wt h2{margin:1px 0 0;font-size:22px;font-weight:800}
+.ws-tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:18px;flex-wrap:wrap}
+.ws-tabs button{border:none;background:transparent;padding:10px 16px;font-size:13.5px;font-weight:700;color:var(--body);border-bottom:2px solid transparent;margin-bottom:-2px}
+.ws-tabs button.on{color:var(--ink);border-bottom-color:var(--gold)}
+.ws-body{min-height:200px}
+.minirow{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin-bottom:9px;box-shadow:var(--shadow)}
+.minirow .mt{flex:1;min-width:0}.minirow .mt b{font-size:14px}.minirow .mt span{font-size:12px;color:var(--muted)}
+.minirow .del{border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:19px;line-height:1;padding:3px 7px;border-radius:7px}
+.minirow .del:hover{background:var(--red-soft);color:var(--red)}
+.grades-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.grades-table th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:11px 14px;border-bottom:1px solid var(--line);background:#FAFBFC}
+.grades-table td{padding:11px 14px;border-bottom:1px solid var(--line);font-size:13.5px}
+.grades-table tr:last-child td{border-bottom:none}
+.grade-avg{display:inline-flex;align-items:baseline;gap:7px;font-size:15px;font-weight:800}
+.grade-avg span{font-size:12px;color:var(--muted);font-weight:600}
+.daychips{display:flex;gap:6px;flex-wrap:wrap}
+.daychips button{border:1.5px solid var(--line-2);background:#F6F7F9;border-radius:9px;padding:7px 11px;font-size:12.5px;font-weight:700;color:var(--body)}
+.daychips button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:28px;height:28px;border-radius:8px;border:2px solid transparent;cursor:pointer}
+.swatches button.on{border-color:var(--ink);box-shadow:0 0 0 2px #fff inset}
+
+/* narrow screens: class grid goes from 3 columns to 2. */
+@media(max-width:1000px){.class-grid{grid-template-columns:repeat(2,1fr)}}
+
+/* ── Study Tutor tab ──
+   Two columns: the main area (chat / quiz / flashcards) + a sticky
+   sidebar (study timer, companion). .chatwrap is the chat panel;
+   .msg.you / .msg.bot are your vs. the tutor's bubbles. .quizq is a quiz
+   question (.qopt2 options get .right / .wrong after answering); .fcard is
+   a flippable flashcard. Collapses to one column under 900px (see below). */
+.tutor-layout{display:grid;grid-template-columns:1fr 300px;gap:18px;align-items:start}
+.tutor-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:80px}
+.timer-card{padding:18px;text-align:center}
+.timer-card .tt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.timer-card .big-time{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:6px 0 4px}
+.timer-card .big-time.paused{color:var(--muted)}
+.timer-card .nxt{font-size:12px;color:var(--body);margin-bottom:12px}
+.timer-card .tbtns{display:flex;gap:8px}
+.timer-card .tbtns .btn{flex:1;justify-content:center}
+.side-companion{padding:14px;text-align:center;cursor:pointer}
+.side-companion .cstage{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:1/1;background:linear-gradient(180deg,#0E2F5A,#041E42);display:grid;place-items:center;margin-bottom:8px}
+.side-companion .cstage img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9}
+.side-companion .cstage img.hero{position:relative;z-index:1;width:66%;image-rendering:pixelated;filter:drop-shadow(0 8px 10px rgba(0,0,0,.4))}
+.side-companion b{font-size:14px}
+.chatwrap{display:flex;flex-direction:column;height:62vh;min-height:420px}
+.chatbox{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:84%;padding:11px 14px;border-radius:14px;font-size:13.5px;line-height:1.55}
+.msg.you{align-self:flex-end;background:var(--navy);color:#fff;border-bottom-right-radius:5px}
+.msg.bot{align-self:flex-start;background:#F2F4F8;color:var(--ink);border-bottom-left-radius:5px}
+.msg .save{display:block;margin-top:8px;font-size:11.5px;font-weight:700;color:var(--gold-2);background:none;border:none;padding:0;cursor:pointer}
+.chat-foot{display:flex;gap:9px;padding:13px;border-top:1px solid var(--line)}
+.chat-foot input{flex:1;font-family:inherit;font-size:13.5px;border:1.5px solid var(--line-2);border-radius:11px;padding:11px 13px;outline:none}
+.chat-foot input:focus{border-color:var(--gold)}
+.quickchips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.quickchips button{border:1px solid var(--line-2);background:#fff;border-radius:99px;padding:7px 13px;font-size:12.5px;font-weight:600;color:var(--body)}
+.quickchips button:hover{border-color:var(--gold);color:var(--ink)}
+.setup{padding:22px;max-width:460px;margin:0 auto}
+.quizq{padding:22px}
+.quizq .qnum{font-size:12px;color:var(--muted);font-weight:700;margin-bottom:8px}
+.quizq .qtext{font-size:17px;font-weight:700;line-height:1.4;margin-bottom:16px}
+.qopt2{display:block;width:100%;text-align:left;padding:13px 15px;border:2px solid var(--line-2);background:#fff;border-radius:12px;margin-bottom:10px;font-size:14px;font-weight:600;color:var(--ink);transition:border-color .12s,background .12s}
+.qopt2:hover{border-color:var(--gold)}
+.qopt2.sel{border-color:var(--navy);background:#F3F6FB}
+.qopt2.right{border-color:var(--green);background:var(--green-soft)}
+.qopt2.wrong{border-color:var(--red);background:var(--red-soft)}
+.qfeed{padding:13px 15px;border-radius:11px;background:#F6F7F9;font-size:13px;line-height:1.55;margin:4px 0 14px}
+.qfeed b{color:var(--ink)}
+.fcard{padding:0;overflow:hidden}
+.fc-face{min-height:220px;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:19px;font-weight:700;line-height:1.45}
+.fc-face.answer{background:#F6F7F9;font-weight:500;font-size:16px;color:var(--body)}
+.fc-bar{display:flex;gap:10px;padding:14px;border-top:1px solid var(--line)}
+.fc-bar .btn{flex:1;justify-content:center}
+.results{padding:30px;text-align:center}
+.results .score{font-size:44px;font-weight:800}
+.results .score span{font-size:20px;color:var(--muted)}
+/* narrow screens: stack the tutor into one column, sidebar goes side-by-side. */
+@media(max-width:900px){.tutor-layout{grid-template-columns:1fr}.tutor-side{position:static;flex-direction:row;flex-wrap:wrap}.tutor-side>*{flex:1;min-width:200px}}
+
+/* ── Calendar tab ──
+   Two columns: the calendar grid + an agenda sidebar. .cal-grid is the
+   month view (7-column .cal-weeks of .cal-cell days). A cell can be .out
+   (not this month), .today, or .sel (selected). .pm is an event pill
+   inside a day; .cal-week is the alternate week view. The sidebar holds
+   the day agenda (.agenda / .ag-item), a weekly goal bar, and category
+   filter toggles (.catfilters, .off = filtered out). */
+.cal-layout{display:grid;grid-template-columns:1fr 320px;gap:18px;align-items:start}
+.cal-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.cal-controls .my{font-size:19px;font-weight:800;min-width:150px;border:none;background:none;cursor:pointer;text-align:left}
+.cal-controls .nav2{width:36px;height:36px;border-radius:10px;border:1px solid var(--line-2);background:#fff;display:grid;place-items:center;color:var(--body)}
+.cal-controls .nav2 svg{width:16px;height:16px;stroke-width:2.2}
+.cal-grid{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--line)}
+.cal-dow span{padding:10px;text-align:center;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+.cal-weeks{display:grid;grid-template-columns:repeat(7,1fr)}
+.cal-cell{min-height:98px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 7px;cursor:pointer;display:flex;flex-direction:column;gap:3px;transition:background .12s}
+.cal-cell:nth-child(7n){border-right:none}
+.cal-cell:hover{background:#FAFBFC}
+.cal-cell.out{background:#FBFCFD;opacity:.55}
+.cal-cell.sel{background:#FFF8E6}
+.cal-cell .dn{font-size:12.5px;font-weight:700;align-self:flex-start;width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
+.cal-cell.today .dn{background:var(--gold);color:#3A2A05}
+.pm{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;padding:2px 5px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm .d{width:6px;height:6px;border-radius:2px;flex-shrink:0}
+.pm.done{opacity:.55;text-decoration:line-through}
+.more{font-size:10px;color:var(--muted);padding-left:4px}
+.cal-week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.wcol{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;min-height:160px}
+.wcol .wh{text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding-bottom:7px;border-bottom:1px solid var(--line);margin-bottom:7px}
+.wcol .wh.today{color:var(--gold-2)}
+/* agenda */
+.agenda{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px}
+.agenda .ad{font-size:13px;color:var(--muted);margin-bottom:12px;font-weight:600}
+.ag-item{display:flex;gap:11px;padding:10px 11px;border-radius:11px;border-left:3px solid var(--line-2);background:#FAFBFC;margin-bottom:8px;cursor:pointer}
+.ag-item:hover{background:#F2F4F8}
+.ag-item .at{flex:1;min-width:0}.ag-item .at b{font-size:13.5px}.ag-item .at span{font-size:11.5px;color:var(--muted);display:block}
+.ag-item .atime{font-size:11.5px;color:var(--body);font-weight:600;white-space:nowrap}
+.ag-item .kindtag{font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:4px;align-self:flex-start}
+.weekgoal{padding:16px}
+.weekgoal .wg-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.weekgoal .wg-top b{font-size:14px}
+.weekgoal .track{height:9px;border-radius:99px;background:#EDEFF2;overflow:hidden;margin-bottom:8px}
+.weekgoal .track i{display:block;height:100%;background:linear-gradient(90deg,var(--green),#53c98a);border-radius:99px}
+.catfilters{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+.catfilters button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:#fff;border-radius:99px;padding:5px 11px;font-size:12px;font-weight:600;color:var(--body)}
+.catfilters button .d{width:9px;height:9px;border-radius:3px}
+.catfilters button.off{opacity:.4;text-decoration:line-through}
+/* narrow screens: calendar goes one column with shorter day cells. */
+@media(max-width:900px){.cal-layout{grid-template-columns:1fr}.cal-cell{min-height:70px}}
+
+/* ── Character Shop + Collection: the cards ──
+   Both tabs use the same card grid. .shopcard is a character card with a
+   .thumb image area; .locked grays out ones you can't afford yet, .sel
+   highlights the picked one, .eqbadge marks the equipped one. .tier.* just
+   colors the rarity label. .cardbtn is the action button (buy / equip /
+   equipped / need more coins). The coin icon is the pixel-art PNG again. */
+.shop-layout{display:grid;grid-template-columns:1fr 310px;gap:18px;align-items:start}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px}
+.shopcard{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer;transition:transform .12s,box-shadow .12s}
+.shopcard:hover{transform:translateY(-3px);box-shadow:0 14px 28px -16px rgba(4,30,66,.35)}
+.shopcard.sel{outline:2px solid var(--gold);outline-offset:-1px}
+.shopcard .thumb{position:relative;aspect-ratio:4/3;background:linear-gradient(180deg,#0E2F5A,#041E42);overflow:hidden}
+.shopcard .thumb img{width:100%;height:100%;object-fit:cover}
+.shopcard.locked .thumb img{filter:grayscale(.85) brightness(.7)}
+/* ".spinning" is toggled by JS on hover: it swaps the thumb to show the
+   character on a scenic background (set as a background-image in JS) with
+   the pixel-art character floating centered on top. */
+.shopcard.spinning .thumb{background-size:cover;background-position:center}
+.shopcard.spinning .thumb img{object-fit:contain;image-rendering:pixelated;padding:8%}
+.shopcard .lock{position:absolute;inset:0;display:grid;place-items:center;color:#fff}
+.shopcard .lock svg{width:30px;height:30px;opacity:.9}
+.shopcard .eqbadge{position:absolute;top:8px;left:8px;background:var(--green);color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:99px;letter-spacing:.04em}
+.shopcard .cbody{padding:11px 12px 12px}
+.shopcard .cn{font-size:14px;font-weight:800}
+.shopcard .tier{font-size:10.5px;font-weight:700;text-transform:capitalize;margin:2px 0 9px}
+.tier.starter{color:#2FA36B}.tier.common{color:#5566C6}.tier.uncommon{color:#2F7DC4}.tier.rare{color:#7B5BC6}.tier.legendary{color:#E7A700}
+.priceline{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800}
+.priceline .coin{width:17px;height:17px;background:url(/img/icons/gold-coin.png) center/contain no-repeat;image-rendering:pixelated}
+.cardbtn{width:100%;margin-top:9px;border:none;border-radius:9px;padding:9px;font-size:12.5px;font-weight:700;cursor:pointer}
+.cardbtn.buy{background:var(--gold);color:#3A2A05}.cardbtn.buy:hover{background:#FFD24D}
+.cardbtn.equip{background:var(--navy);color:#fff}
+.cardbtn.equipped{background:var(--green-soft);color:var(--green);cursor:default}
+.cardbtn.need{background:#F0F2F5;color:var(--body)}
+/* ── shop/collection: the preview sidebar ──
+   The aside that previews the selected character — a big image, its earn
+   rates (.earnrow), and the buy-confirmation balance rows (.balrow). */
+.previewcard{overflow:hidden}
+.previewcard .pv{position:relative;aspect-ratio:4/3;background:linear-gradient(180deg,#0E2F5A,#041E42)}
+.previewcard .pv img{width:100%;height:100%;object-fit:cover}
+.previewcard .pbody{padding:16px}
+.previewcard .pn{font-size:18px;font-weight:800}
+.previewcard .pr{font-size:12px;font-weight:700;text-transform:capitalize;margin-bottom:12px}
+.earnrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.earnrow:last-child{border:none}.earnrow .er-r{font-weight:800;white-space:nowrap;color:var(--gold-2)}
+.confirm-pv{aspect-ratio:16/9;border-radius:12px;overflow:hidden;margin-bottom:14px;background:linear-gradient(180deg,#0E2F5A,#041E42)}
+.confirm-pv img{width:100%;height:100%;object-fit:cover}
+.balrow{display:flex;justify-content:space-between;padding:8px 0;font-size:13.5px;border-bottom:1px solid var(--line)}
+.balrow:last-child{border:none;font-weight:800}
+/* narrow screens: shop/collection drop the preview sidebar below the grid. */
+@media(max-width:900px){.shop-layout{grid-template-columns:1fr}}
+
+/* ── My Collection tab: extras ──
+   Bits unique to the Collection view — the owned count, a preview that
+   overlays the character on a chosen background (.pv.overlay), the
+   background picker thumbnails (.bg-thumbs, .on = selected), and a level
+   progress bar (.lvlbar). */
+.coll-count{font-size:13px;color:var(--body);font-weight:600;margin-left:4px}
+.previewcard .pv.overlay{display:grid;place-items:center}
+.previewcard .pv.overlay img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.92}
+.previewcard .pv.overlay img.hero{position:relative;z-index:1;width:60%;image-rendering:pixelated;filter:drop-shadow(0 10px 12px rgba(0,0,0,.45))}
+.bg-thumbs{display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 14px}
+.bg-thumbs img{width:48px;height:36px;object-fit:cover;border-radius:7px;border:2px solid transparent;cursor:pointer}
+.bg-thumbs img.on{border-color:var(--gold)}
+.lvlbar{padding:14px;margin-top:16px}
+.lvlbar .lt{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.lvlbar .lt b{font-size:14px}.lvlbar .lt span{font-size:12px;color:var(--muted)}
+.lvlbar .track{height:9px;border-radius:99px;background:#EDEFF2;overflow:hidden}
+.lvlbar .track i{display:block;height:100%;background:linear-gradient(90deg,var(--gold-2),var(--gold));border-radius:99px}
+/* ── global responsive breakpoints ──
+   The two width thresholds that reshape the whole app. (Individual tabs
+   have their own smaller breakpoints above.) .mobile-only elements are
+   hidden on desktop and only appear on phones. */
+.mobile-only{display:none}
+/* tablet-ish: dashboard stats go 4->2 columns, two-column layouts stack. */
+@media(max-width:1000px){ .statrow{grid-template-columns:repeat(2,1fr)} .grid-2{grid-template-columns:1fr} }
+/* phones: the sidebar becomes an off-screen drawer (slides in when .app
+   has class "drawer"), stats go single-column, and the topbar hides the
+   coin/XP pills to save room. */
+@media(max-width:760px){
+  .sidebar{position:fixed;left:0;top:0;z-index:40;transform:translateX(-100%);transition:transform .2s}
+  .app.drawer .sidebar{transform:none}
+  .app.collapsed .sidebar{width:var(--sidebar)}
+  .mobile-only{display:grid} .statrow{grid-template-columns:1fr}
+  .content{padding:18px 16px 48px} .topbar{padding:12px 16px}
+  .pill,.lvl .bar,.lvl .lt{display:none} .lvl{padding:0 10px}
+}
+
+/* R09–R12 study planner. Shares the app's cards/buttons and blue/gold theme. */
+.plan-intro{max-width:850px;line-height:1.65;color:var(--body);margin:0 0 22px}
+.plan-card{padding:22px;margin-bottom:18px}
+.plan-card h3{font-size:17px;font-weight:800;margin:0 0 8px}
+.plan-card>p,.plan-card #plan-windows>p,.plan-card #plan-suggestions>p,.plan-card #plan-saved>p{color:var(--body);line-height:1.5;font-size:13px}
+.plan-window{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);padding:11px 12px;margin:8px 0;border-radius:10px}
+.plan-window .btn{padding:7px 12px;font-size:12px;white-space:nowrap}
+.plan-time{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0;align-items:end}
+.plan-time label{display:flex;flex-direction:column;gap:5px;color:var(--body);font-size:12px;font-weight:700;min-width:125px}
+.plan-time input,.plan-time select{min-height:40px;border:1px solid var(--line-2);background:#fff;color:var(--ink);padding:7px 10px;border-radius:8px;font:inherit}
+.plan-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.plan-session{border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;background:#FBFCFE}
+.plan-session-head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.plan-session-head strong{font-size:14px}
+.plan-session p{font-size:12px;color:var(--body);margin:8px 0}
+@media(max-width:540px){.plan-card{padding:15px}.plan-time label{min-width:100%;}.plan-window{align-items:start}.plan-window b{display:block}}
+
+/* ── Dashboard "Coming up" (DashboardViewModel) + schedule import preview ── */
+.dash-upcoming{padding:20px;margin:0 0 18px}
+.dash-upcoming .sec-head{flex-wrap:wrap;gap:8px}
+.up-sum{font-size:12.5px;color:var(--body);font-weight:600}
+.up-bad{color:var(--red);font-weight:800}
+.up-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.up-col{min-width:0}
+.up-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+.up-head h3{margin:0;font-size:14px;font-weight:800;display:flex;align-items:center;gap:7px}
+.linkbtn{border:none;background:none;padding:2px 4px;font:inherit;font-size:12px;font-weight:700;color:var(--body);cursor:pointer;border-radius:6px}
+.linkbtn:hover{color:var(--ink);background:#F2F4F8}
+.up-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.up-row:hover{border-color:var(--line-2);box-shadow:var(--shadow)}
+.up-row .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.up-row .ut{flex:1;min-width:0;display:flex;flex-direction:column}
+.up-row .ut b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up-row .ut span{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up-row .uw{font-size:12px;font-weight:700;color:var(--body);white-space:nowrap}
+.up-row.late{border-color:#F3C7C9;background:var(--red-soft)}.up-row.late .uw{color:var(--red)}
+.up-row.now .uw{color:#2FA36B}
+.up-empty{font-size:12.5px;color:var(--muted);padding:14px 4px}
+@media(max-width:1000px){.up-cols{grid-template-columns:1fr}}
+
+.sec-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.modal.modal-wide{max-width:760px}
+.imp-note{margin:0 0 12px;font-size:13.5px;color:var(--body);line-height:1.5}
+.imp-errors{background:var(--red-soft);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:12.5px;color:var(--ink)}
+.imp-errors ul{margin:6px 0 0;padding-left:18px}
+.imp-row{display:flex;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.imp-row.dup{background:#FAFBFC}
+.imp-pick{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:4px}
+.imp-pick input{width:18px;height:18px}
+.imp-grid{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px}
+.imp-grid .fld2{margin-bottom:8px}
+.imp-grid .fld2 input{padding:8px 10px;font-size:13px}
+@media(max-width:620px){.imp-grid{grid-template-columns:1fr 1fr}}

@@ -75,13 +75,17 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 
 // Per-IP throttling plus a per-account two-minute email cooldown in UserStore.
+// AUTH_RATE_LIMIT (calls per IP per 5 minutes) defaults to 10. CI raises it so the
+// API tests can walk the whole recovery-code flow before proving the limit works.
+var authPermitLimit = int.TryParse(builder.Configuration["AUTH_RATE_LIMIT"], out var configuredLimit) && configuredLimit > 0
+    ? configuredLimit : 10;
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
     options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 10, Window = TimeSpan.FromMinutes(5), QueueLimit = 0, AutoReplenishment = true
+            PermitLimit = authPermitLimit, Window = TimeSpan.FromMinutes(5), QueueLimit = 0, AutoReplenishment = true
         }));
 });
 
@@ -133,7 +137,20 @@ app.Use(async (ctx, next) =>
     await next(ctx);
 });
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// Pages, scripts and styles must be revalidated on every load. Without this the
+// browser may reuse an old login.js for hours after an update (it has no
+// Cache-Control header, so the browser guesses), and new behaviour such as the
+// sign-up recovery-code popup silently doesn't appear. "no-cache" still lets the
+// browser keep the file; it just checks the ETag first (a cheap 304).
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var ext = Path.GetExtension(ctx.File.Name);
+        if (ext is ".html" or ".js" or ".css")
+            ctx.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 
 // ── gen-deck: SCHOLAR writes fresh flashcards for a subject. ──
 // POST /api/academics/gen-deck — called by the flashcards UI (tutor.js) when the
@@ -278,7 +295,7 @@ app.MapPost("/api/auth/signup", async (HttpContext ctx, AuthRequest body, UserSt
     {
         return Results.Json(new { error = "An account with that email already exists." }, statusCode: 409);
     }
-    catch (Exception e)
+    catch (Exception)
     {
         return Results.Json(new { error = "Could not create the account." }, statusCode: 502);
     }
@@ -320,7 +337,7 @@ app.MapPost("/api/auth/login", async (HttpContext ctx, AuthRequest body, UserSto
         string? newCode = string.IsNullOrEmpty(user.RecoveryHash) ? await store.RotateRecoveryAsync(user.Email, ct) : null;
         return Results.Json(new { user = new { name = user.Name, email = user.Email }, recoveryCode = newCode });
     }
-    catch (Exception e)
+    catch (Exception)
     {
         return Results.Json(new { error = "Sign-in is temporarily unavailable." }, statusCode: 502);
     }

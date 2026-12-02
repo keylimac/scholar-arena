@@ -1,0 +1,29 @@
+{
+  "name": "scholar-arena",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "concurrently -k -n api,web \"npm run dev -w @scholar/api\" \"npm run dev -w @scholar/web\"",
+    "build": "npm run build -w @scholar/shared && npm run build -w @scholar/api && npm run build -w @scholar/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm run test -w @scholar/api",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "eslint": "^9.22.0",
+    "@eslint/js": "^9.22.0",
+    "typescript-eslint": "^8.26.0",
+    "typescript": "^5.8.2",
+    "globals": "^16.0.0"
+  }
+}

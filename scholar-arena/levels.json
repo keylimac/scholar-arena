@@ -1,0 +1,302 @@
+[
+  {
+    "level": 1,
+    "tier": "bronze",
+    "file": "level-01-bronze.png",
+    "totalXp": 0
+  },
+  {
+    "level": 2,
+    "tier": "bronze",
+    "file": "level-02-bronze.png",
+    "totalXp": 100
+  },
+  {
+    "level": 3,
+    "tier": "bronze",
+    "file": "level-03-bronze.png",
+    "totalXp": 250
+  },
+  {
+    "level": 4,
+    "tier": "bronze",
+    "file": "level-04-bronze.png",
+    "totalXp": 450
+  },
+  {
+    "level": 5,
+    "tier": "bronze",
+    "file": "level-05-bronze.png",
+    "totalXp": 700
+  },
+  {
+    "level": 6,
+    "tier": "bronze",
+    "file": "level-06-bronze.png",
+    "totalXp": 1000
+  },
+  {
+    "level": 7,
+    "tier": "bronze",
+    "file": "level-07-bronze.png",
+    "totalXp": 1350
+  },
+  {
+    "level": 8,
+    "tier": "bronze",
+    "file": "level-08-bronze.png",
+    "totalXp": 1750
+  },
+  {
+    "level": 9,
+    "tier": "bronze",
+    "file": "level-09-bronze.png",
+    "totalXp": 2200
+  },
+  {
+    "level": 10,
+    "tier": "bronze",
+    "file": "level-10-bronze.png",
+    "totalXp": 2700
+  },
+  {
+    "level": 11,
+    "tier": "silver",
+    "file": "level-11-silver.png",
+    "totalXp": 3250
+  },
+  {
+    "level": 12,
+    "tier": "silver",
+    "file": "level-12-silver.png",
+    "totalXp": 3850
+  },
+  {
+    "level": 13,
+    "tier": "silver",
+    "file": "level-13-silver.png",
+    "totalXp": 4500
+  },
+  {
+    "level": 14,
+    "tier": "silver",
+    "file": "level-14-silver.png",
+    "totalXp": 5200
+  },
+  {
+    "level": 15,
+    "tier": "silver",
+    "file": "level-15-silver.png",
+    "totalXp": 5950
+  },
+  {
+    "level": 16,
+    "tier": "silver",
+    "file": "level-16-silver.png",
+    "totalXp": 6750
+  },
+  {
+    "level": 17,
+    "tier": "silver",
+    "file": "level-17-silver.png",
+    "totalXp": 7600
+  },
+  {
+    "level": 18,
+    "tier": "silver",
+    "file": "level-18-silver.png",
+    "totalXp": 8500
+  },
+  {
+    "level": 19,
+    "tier": "silver",
+    "file": "level-19-silver.png",
+    "totalXp": 9450
+  },
+  {
+    "level": 20,
+    "tier": "silver",
+    "file": "level-20-silver.png",
+    "totalXp": 10450
+  },
+  {
+    "level": 21,
+    "tier": "gold",
+    "file": "level-21-gold.png",
+    "totalXp": 11500
+  },
+  {
+    "level": 22,
+    "tier": "gold",
+    "file": "level-22-gold.png",
+    "totalXp": 12600
+  },
+  {
+    "level": 23,
+    "tier": "gold",
+    "file": "level-23-gold.png",
+    "totalXp": 13750
+  },
+  {
+    "level": 24,
+    "tier": "gold",
+    "file": "level-24-gold.png",
+    "totalXp": 14950
+  },
+  {
+    "level": 25,
+    "tier": "gold",
+    "file": "level-25-gold.png",
+    "totalXp": 16200
+  },
+  {
+    "level": 26,
+    "tier": "gold",
+    "file": "level-26-gold.png",
+    "totalXp": 17500
+  },
+  {
+    "level": 27,
+    "tier": "gold",
+    "file": "level-27-gold.png",
+    "totalXp": 18850
+  },
+  {
+    "level": 28,
+    "tier": "gold",
+    "file": "level-28-gold.png",
+    "totalXp": 20250
+  },
+  {
+    "level": 29,
+    "tier": "gold",
+    "file": "level-29-gold.png",
+    "totalXp": 21700
+  },
+  {
+    "level": 30,
+    "tier": "gold",
+    "file": "level-30-gold.png",
+    "totalXp": 23200
+  },
+  {
+    "level": 31,
+    "tier": "royal",
+    "file": "level-31-royal.png",
+    "totalXp": 24750
+  },
+  {
+    "level": 32,
+    "tier": "royal",
+    "file": "level-32-royal.png",
+    "totalXp": 26350
+  },
+  {
+    "level": 33,
+    "tier": "royal",
+    "file": "level-33-royal.png",
+    "totalXp": 28000
+  },
+  {
+    "level": 34,
+    "tier": "royal",
+    "file": "level-34-royal.png",
+    "totalXp": 29700
+  },
+  {
+    "level": 35,
+    "tier": "royal",
+    "file": "level-35-royal.png",
+    "totalXp": 31450
+  },
+  {
+    "level": 36,
+    "tier": "royal",
+    "file": "level-36-royal.png",
+    "totalXp": 33250
+  },
+  {
+    "level": 37,
+    "tier": "royal",
+    "file": "level-37-royal.png",
+    "totalXp": 35100
+  },
+  {
+    "level": 38,
+    "tier": "royal",
+    "file": "level-38-royal.png",
+    "totalXp": 37000
+  },
+  {
+    "level": 39,
+    "tier": "royal",
+    "file": "level-39-royal.png",
+    "totalXp": 38950
+  },
+  {
+    "level": 40,
+    "tier": "royal",
+    "file": "level-40-royal.png",
+    "totalXp": 40950
+  },
+  {
+    "level": 41,
+    "tier": "legendary",
+    "file": "level-41-legendary.png",
+    "totalXp": 43000
+  },
+  {
+    "level": 42,
+    "tier": "legendary",
+    "file": "level-42-legendary.png",
+    "totalXp": 45100
+  },
+  {
+    "level": 43,
+    "tier": "legendary",
+    "file": "level-43-legendary.png",
+    "totalXp": 47250
+  },
+  {
+    "level": 44,
+    "tier": "legendary",
+    "file": "level-44-legendary.png",
+    "totalXp": 49450
+  },
+  {
+    "level": 45,
+    "tier": "legendary",
+    "file": "level-45-legendary.png",
+    "totalXp": 51700
+  },
+  {
+    "level": 46,
+    "tier": "legendary",
+    "file": "level-46-legendary.png",
+    "totalXp": 54000
+  },
+  {
+    "level": 47,
+    "tier": "legendary",
+    "file": "level-47-legendary.png",
+    "totalXp": 56350
+  },
+  {
+    "level": 48,
+    "tier": "legendary",
+    "file": "level-48-legendary.png",
+    "totalXp": 58750
+  },
+  {
+    "level": 49,
+    "tier": "legendary",
+    "file": "level-49-legendary.png",
+    "totalXp": 61200
+  },
+  {
+    "level": 50,
+    "tier": "legendary",
+    "file": "level-50-legendary.png",
+    "totalXp": 63700
+  }
+]

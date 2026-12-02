@@ -1,0 +1,23 @@
+[
+  { "id": "bucky",      "name": "Bucky",      "price": 0,   "starter": true,  "tier": "starter" },
+  { "id": "rigby",      "name": "Rigby",      "price": 100, "starter": false, "tier": "common" },
+  { "id": "corsair",    "name": "Peppers",    "price": 100, "starter": false, "tier": "common" },
+  { "id": "claude",     "name": "Claude",     "price": 100, "starter": false, "tier": "common" },
+  { "id": "replay",     "name": "Replay",     "price": 100, "starter": false, "tier": "common" },
+  { "id": "mason",      "name": "Mason",      "price": 200, "starter": false, "tier": "uncommon" },
+  { "id": "herald",     "name": "Herald",     "price": 200, "starter": false, "tier": "uncommon" },
+  { "id": "spore",      "name": "Spore",      "price": 200, "starter": false, "tier": "uncommon" },
+  { "id": "glitch",     "name": "Glitch",     "price": 200, "starter": false, "tier": "uncommon" },
+  { "id": "cipher",     "name": "Cipher",     "price": 350, "starter": false, "tier": "rare" },
+  { "id": "fallout",    "name": "Fallout",    "price": 350, "starter": false, "tier": "rare" },
+  { "id": "husk",       "name": "Husk",       "price": 350, "starter": false, "tier": "rare" },
+  { "id": "mordecai",   "name": "Mordecai",   "price": 350, "starter": false, "tier": "rare" },
+  { "id": "hollowjack", "name": "Hollowjack", "price": 500, "starter": false, "tier": "legendary" },
+  { "id": "the_shape",  "name": "The Shape",  "price": 500, "starter": false, "tier": "legendary" },
+  { "id": "voorhees",   "name": "Voorhees",   "price": 500, "starter": false, "tier": "legendary" },
+  { "id": "golden-fox",    "name": "Golden Fox",     "price": 100, "starter": false, "tier": "common",    "concept": true },
+  { "id": "summit-owl",    "name": "Summit Owl",     "price": 200, "starter": false, "tier": "uncommon",  "concept": true },
+  { "id": "buc-scholar",   "name": "Buc the Scholar", "price": 350, "starter": false, "tier": "rare",     "concept": true },
+  { "id": "mountain-mage", "name": "Mountain Mage",  "price": 350, "starter": false, "tier": "rare",      "concept": true },
+  { "id": "campus-knight", "name": "Campus Knight",  "price": 500, "starter": false, "tier": "legendary", "concept": true }
+]

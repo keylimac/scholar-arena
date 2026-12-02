@@ -1,0 +1,63 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body>
+<section class="tab" data-tab="planner"></section><pre id="results">RUNNING</pre>
+<script>
+window.confirm = () => true;
+window.tests = [];
+window.toasts = [];
+window.plannedRows = [{id:"abc",assignmentId:"aaaaaaaaaaaaaaaaaaaaaaaa",title:"Study: Initial",class:"CSCI",date:"2026-11-04",start:"18:00",end:"18:45"}];
+window.windowsRows = [{day:0,start:"18:00",end:"20:00"}];
+window.SA={
+  esc: s=>String(s==null?"":s).replace(/[&<>\"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]),
+  register:(name,fn)=>{window.showPlanner=fn;},
+  toast:(msg,kind)=>{toasts.push([msg,kind]);},
+  setTab:(tab)=>{window.currentTab=tab;},
+  api:async (path,opts={})=>{
+    if(path==="/api/study/availability" && !opts.method)return {ok:true,data:{windows:windowsRows}};
+    if(path==="/api/study/availability" && opts.method==="PUT") {windowsRows=opts.body.windows;return {ok:true,data:{windows:windowsRows}};}
+    if(path==="/api/study/planned" && !opts.method)return {ok:true,data:plannedRows};
+    if(path==="/api/study/recommendations")return {ok:true,data:{suggestions:[{assignmentId:"bbbbbbbbbbbbbbbbbbbbbbbb",title:"Math <img src=x onerror=alert(1)>",class:"MATH",date:"2026-11-03",start:"18:00",end:"18:45",reason:"Due tomorrow"}]}};
+    if(path==="/api/study/planned" && opts.method==="POST") {plannedRows.push({id:"new",title:"Study: Test",class:"MATH",...opts.body});return {ok:true,data:plannedRows.at(-1)};}
+    if(path.startsWith("/api/study/planned/") && opts.method==="PUT"){
+      if(opts.body.start==="19:00")return {ok:false,status:409,data:{error:"That time conflicts with a class."}};
+      const old=plannedRows.find(e=>e.id===path.split("/").at(-1));Object.assign(old,opts.body);return {ok:true,data:old};
+    }
+    if(path.startsWith("/api/study/planned/") && opts.method==="DELETE"){
+      plannedRows=plannedRows.filter(e=>e.id!==path.split("/").at(-1));return {ok:true,data:{ok:true}};
+    }
+    return {ok:false,status:404,data:{error:"Unmocked path: "+path}};
+  }
+};
+</script>
+<script src="../wwwroot/js/planner.js"></script>
+<script>
+function check(test,label){tests.push({test,label});if(!test)throw Error(label)}
+function later(){return new Promise(resolve=>setTimeout(resolve,20))}
+(async ()=>{
+  try{
+    await showPlanner();
+    check(document.querySelectorAll(".plan-window").length===1,"availability loaded");
+    check(document.querySelectorAll("[data-planned]").length===1,"saved sessions loaded");
+    document.querySelector("#plan-day").value="1";
+    document.querySelector("#plan-add").click();
+    check(document.querySelectorAll(".plan-window").length===2,"add recurring window");
+    document.querySelector("#plan-save").click();await later();
+    check(windowsRows.length===2,"persist weekly windows via API");
+    document.querySelector("#plan-generate").click();await later();
+    check(document.querySelectorAll("[data-suggestion]").length===1,"generated recommendation preview");
+    check(!document.querySelector(".plan-session img"),"escape dangerous assignment title");
+    document.querySelector("[data-accept]").click();await later();
+    check(plannedRows.length===2,"persist study session via API");
+    check(document.querySelectorAll("[data-planned]").length===2,"display saved session");
+    document.querySelector('[data-planned="1"] [data-field="start"]').value="19:00";
+    document.querySelector('[data-planned="1"] [data-update]').click();await later();
+    check(toasts.some(t=>t[0].includes("conflicts")),"display conflict validation");
+    document.querySelector('[data-planned="1"] [data-field="start"]').value="18:15";
+    document.querySelector('[data-planned="1"] [data-update]').click();await later();
+    check(plannedRows[1].start==="18:15","modify saved session via API");
+    document.querySelector('[data-planned="1"] [data-delete]').click();await later();
+    check(plannedRows.length===1,"delete saved session");
+    document.querySelector("#plan-calendar").click();check(currentTab==="calendar","calendar shortcut");
+    document.getElementById("results").textContent="PASS "+tests.length+" browser interaction tests";
+  }catch(e){document.getElementById("results").textContent="FAIL "+e.message+" after "+tests.length+" tests";}
+})();
+</script></body></html>

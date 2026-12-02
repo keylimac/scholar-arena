@@ -1,0 +1,150 @@
+<!-- ════════════════════════════════════════════════════════════════
+     Scholar Arena — the login / sign-up page.
+     This is the separate page people land on before the main app
+     (index.html). It's split into two halves: a navy "brand" panel on
+     the left (logo + marketing pitch) and the actual form on the right.
+     ONE form does double duty for both Log in and Sign up — the tabs at
+     the top flip between the two modes, and login.js shows/hides the
+     extra fields (name, confirm password) and handles validation.
+     ════════════════════════════════════════════════════════════════ -->
+<!doctype html>
+<html lang="en">
+<head>
+  <!-- Page metadata. login.css styles this page (separate from app.css). -->
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Log in — Scholar Arena</title>
+  <link rel="icon" type="image/png" href="/img/logo.png" />
+  <meta name="description" content="Log in to your Scholar Arena ETSU student workspace." />
+  <link rel="stylesheet" href="/css/login.css" />
+</head>
+<body>
+<div class="auth">
+
+  <!-- ══ BRAND PANEL ══ -->
+  <!-- Left half: pure decoration/marketing — logo, a headline pitch, a few
+       feature bullets, and the campus photo behind it all. No inputs here.
+       This whole panel is hidden on narrow screens (see login.css). -->
+  <aside class="auth-brand">
+    <div class="logo-row">
+      <img class="logo-img" src="/img/logo.png" alt="Scholar Arena" />
+      <div><b>Scholar Arena</b><span>ETSU student workspace</span></div>
+    </div>
+
+    <div class="pitch">
+      <h2>Ready to win the week?</h2>
+      <p>Your classes. Your goals. One arena.</p>
+      <div class="feats">
+        <div class="feat"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m5 13 4 4 10-11"/></svg></span>Track every assignment and due date</div>
+        <div class="feat"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m5 13 4 4 10-11"/></svg></span>Study with your AI tutor, mode by mode</div>
+        <div class="feat"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m5 13 4 4 10-11"/></svg></span>Level up and unlock characters as you learn</div>
+      </div>
+    </div>
+
+    <div class="campus" aria-hidden="true">
+      <img src="/img/campus.png" alt="" />
+    </div>
+  </aside>
+
+  <!-- ══ FORM PANEL ══ -->
+  <!-- Right half: the login/sign-up card. This is the interactive part. -->
+  <main class="auth-main">
+    <div class="auth-card">
+      <!-- Mode switch. "on" marks the active tab. login.js reads data-tab
+           to flip the form between "login" and "signup". -->
+      <div class="tabs">
+        <button type="button" data-tab="login" class="on">Log in</button>
+        <button type="button" data-tab="signup">Sign up</button>
+      </div>
+
+      <h2 id="auth-title">Welcome back</h2>
+      <p class="auth-sub" id="auth-sub">Log in to your Scholar Arena workspace.</p>
+
+      <!-- The one shared form. Each field is a .fld block = label + input +
+           an error .msg that only shows when the field is invalid. Fields
+           marked data-only="signup" (and class "hide") are hidden in login
+           mode and revealed by login.js when you switch to sign-up. -->
+      <form id="auth-form" novalidate>
+        <!-- name — signup only -->
+        <div class="fld hide" data-only="signup" id="fld-name">
+          <label for="f-name">Full name</label>
+          <div class="input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5"/></svg>
+            <input type="text" id="f-name" name="name" placeholder="Jamie Smith" autocomplete="name" />
+          </div>
+          <div class="msg">Enter your name.</div>
+        </div>
+
+        <!-- email -->
+        <div class="fld" id="fld-email">
+          <label for="f-email">Email</label>
+          <div class="input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
+            <input type="email" id="f-email" name="email" placeholder="you@etsu.edu" autocomplete="email" />
+          </div>
+          <div class="msg">Enter a valid email address.</div>
+        </div>
+
+        <!-- password -->
+        <div class="fld" id="fld-pass">
+          <label for="f-pass">Password</label>
+          <div class="input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>
+            <input type="password" id="f-pass" name="password" placeholder="••••••••" autocomplete="current-password" />
+            <!-- "peek" = the eye button that toggles the password visible. -->
+            <button type="button" id="peek" class="peek" aria-label="Show password">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <div class="msg" id="pass-msg">Password must be 8–256 characters.</div>
+        </div>
+
+        <!-- confirm — signup only -->
+        <div class="fld hide" data-only="signup" id="fld-confirm">
+          <label for="f-confirm">Confirm password</label>
+          <div class="input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>
+            <input type="password" id="f-confirm" name="confirm" placeholder="••••••••" autocomplete="new-password" />
+          </div>
+          <div class="msg">Passwords don't match.</div>
+        </div>
+
+        <!-- "Remember me" + "Forgot password?" — login mode only. -->
+        <div class="row-opts" data-only="login" id="row-login-opts">
+          <label class="remember">
+            <input type="checkbox" id="f-remember" checked />
+            <span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="m5 13 4 4 10-11"/></svg></span>
+            Remember me
+          </label>
+          <button type="button" class="link" id="forgot">Forgot password?</button>
+        </div>
+
+        <!-- Form-wide error banner (e.g. "wrong password"). Hidden until
+             login.js fills in the text and shows it. -->
+        <div class="form-err" id="form-err">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h0"/></svg>
+          <span id="form-err-text"></span>
+        </div>
+
+        <!-- Submit button — its label changes ("Log in" / "Sign up") with the mode. -->
+        <button type="submit" class="submit" id="auth-submit">
+          Log in
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </form>
+
+      <!-- Footer line under the card — another way to flip to sign-up. -->
+      <div class="switch" id="switch">
+        New to Scholar Arena? <button type="button" data-tab="signup">Create an account</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- All the behavior (tab switching, show/hide fields, validation, submit). -->
+<!-- ?v= forces browsers holding an older cached copy to fetch the new file.
+     Bump it whenever these scripts change. -->
+<script src="/js/recovery-modal.js?v=2"></script>
+<script src="/js/login.js?v=2"></script>
+</body>
+</html>

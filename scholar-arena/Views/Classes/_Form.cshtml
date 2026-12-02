@@ -1,0 +1,59 @@
+@model ClassFormViewModel
+
+<div asp-validation-summary="ModelOnly"></div>
+
+<div class="fgrid">
+    <div class="fld2 full">
+        <label asp-for="Name">Name *</label>
+        <input asp-for="Name" placeholder="e.g. General Biology" autofocus />
+        <span asp-validation-for="Name"></span>
+    </div>
+    <div class="fld2">
+        <label asp-for="Code"></label>
+        <input asp-for="Code" placeholder="e.g. BIOL 1110" />
+    </div>
+    <div class="fld2">
+        <label asp-for="Instructor"></label>
+        <input asp-for="Instructor" placeholder="e.g. Dr. Hollis" />
+    </div>
+    <div class="fld2 full">
+        <label>Color</label>
+        <div class="swatches pick">
+            @foreach (var col in ClassOptions.Colors)
+            {
+                <label title="@col"><input type="radio" asp-for="Color" value="@col" /><span style="background:@col"></span></label>
+            }
+        </div>
+    </div>
+    <div class="fld2 full">
+        <label>Meeting days</label>
+        <div class="daychips pick">
+            @foreach (var d in ClassOptions.Days)
+            {
+                <label><input type="checkbox" name="Days" value="@d" checked="@Model.Days.Contains(d)" /><span>@d</span></label>
+            }
+        </div>
+    </div>
+    <div class="fld2">
+        <label asp-for="Start"></label>
+        <input asp-for="Start" type="time" />
+    </div>
+    <div class="fld2">
+        <label asp-for="End"></label>
+        <input asp-for="End" type="time" />
+    </div>
+    <div class="fld2">
+        <label asp-for="Workload">Workload (1 light, 5 heavy)</label>
+        <select asp-for="Workload">
+            <option value="1">1 - Light</option>
+            <option value="2">2 - Easy</option>
+            <option value="3">3 - Normal</option>
+            <option value="4">4 - Heavy</option>
+            <option value="5">5 - Very heavy</option>
+        </select>
+    </div>
+    <div class="fld2 full">
+        <label asp-for="Location"></label>
+        <input asp-for="Location" placeholder="e.g. Science Hall 120 / Online" />
+    </div>
+</div>
