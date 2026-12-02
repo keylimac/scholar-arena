@@ -245,10 +245,12 @@ async function pickFile(h, name, content, size) {
   await h.settle();
 }
 
-test("schedule import: rejects non-.csv/.ics files and oversized files without uploading", async () => {
+test("schedule import: rejects unsupported files and oversized files without uploading", async () => {
   const h = await open();
   await pickFile(h, "schedule.pdf", "x");
-  assert.ok(h.toasts().some((t) => /\.csv or \.ics/.test(t)));
+  assert.ok(h.toasts().some((t) => /PDF files can't be read yet/.test(t)));
+  await pickFile(h, "schedule.exe", "x");
+  assert.ok(h.toasts().some((t) => /\.docx, \.txt, \.csv or \.ics/.test(t)));
   await pickFile(h, "big.csv", "x", 200001);
   assert.ok(h.toasts().some((t) => /too large/.test(t)));
   assert.equal(h.api.callsTo("POST", "/api/classes/import").length, 0);

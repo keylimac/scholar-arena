@@ -53,6 +53,7 @@
       '<div class="sec-head"><h2>My Classes</h2><div class="sec-actions">' +
       '<button class="btn ghost" id="c-import" title="Create classes from a .csv or .ics schedule file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>Import schedule</button>' +
       '<button class="btn" id="c-add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>Add class</button></div></div>' +
+      dropboxHtml() +
       (active.length ? '<div class="class-grid">' + active.map(cardHtml).join("") + "</div>" : emptyHtml()) +
       (archived.length ? '<div class="sec-head" style="margin:26px 0 12px"><h2 style="font-size:15px;color:var(--muted)">Archived</h2></div><div class="class-grid">' + archived.map(cardHtml).join("") + "</div>" : "") +
       '<div class="sched"><div class="sec-head" style="margin-bottom:12px"><h2 style="font-size:16px">Today\'s schedule</h2>' +
@@ -60,6 +61,7 @@
         (todays.length ? todays.map(schedHtml).join("") : '<div class="minirow" style="color:var(--muted)">No classes meet today.</div>') + "</div>";
     $("#c-add").onclick = function () { openForm(null); };
     $("#c-import").onclick = pickScheduleFile;
+    wireDropbox();
     root.querySelectorAll("[data-card]").forEach(function (el) {
       el.onclick = function (e) {
         if (e.target.closest("[data-ck]")) { e.stopPropagation(); openMenu(e.target.closest("[data-ck]"), getClass(el.getAttribute("data-card"))); return; }
@@ -295,19 +297,141 @@
   // saved yet) → the student unticks/edits rows → "Import" creates the classes. Rows that already
   // exist come back flagged as duplicates and start unticked; the server re-checks on import anyway.
   var MAX_SCHEDULE_BYTES = 200000; // keep in sync with ScheduleImporter.MaxFileChars
-  function pickScheduleFile() {
+  var MAX_DOCX_BYTES = 3000000;    // keep in sync with DocumentText.MaxUploadBytes
+  function pickScheduleFile() { pickFile(".csv,.ics,.txt,.docx", handleScheduleFile); }
+  function pickFile(accept, handler) {
     var input = document.createElement("input");
-    input.type = "file"; input.accept = ".csv,.ics,text/csv,text/calendar";
-    input.onchange = async function () {
-      var f = input.files && input.files[0]; if (!f) return;
-      if (!/\.(csv|ics)$/i.test(f.name)) { SA.toast("Upload a .csv or .ics schedule file.", "bad"); return; }
-      if (f.size > MAX_SCHEDULE_BYTES) { SA.toast("That file is too large (limit 200 KB).", "bad"); return; }
-      var text; try { text = await f.text(); } catch (_) { SA.toast("Couldn't read that file.", "bad"); return; }
-      var r = await SA.api("/api/classes/import/preview", { method: "POST", body: { fileName: f.name, content: text } });
-      if (!r.ok) { SA.toast((r.data && r.data.error) || "Couldn't read that schedule.", "bad"); return; }
-      openImportPreview(f.name, r.data.rows || [], r.data.errors || []);
-    };
+    input.type = "file"; input.accept = accept;
+    input.onchange = function () { var f = input.files && input.files[0]; if (f) handler(f); };
     input.click();
+  }
+  // Read a dropped/picked file into what the API expects: text files as text, .docx as base64.
+  async function readUpload(f) {
+    var name = f.name || "";
+    if (/\.pdf$/i.test(name)) throw new Error("PDF files can't be read yet. Save or export it as .docx or .txt and drop it again.");
+    if (/\.docx$/i.test(name)) {
+      if (f.size > MAX_DOCX_BYTES) throw new Error("That file is too large (limit 3 MB).");
+      var url = await new Promise(function (ok, bad) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = bad; r.readAsDataURL(f); });
+      return { fileName: name, base64: String(url).split(",")[1] || "" };
+    }
+    if (!/\.(csv|ics|txt|text|md)$/i.test(name)) throw new Error("Drop a .docx, .txt, .csv or .ics file.");
+    if (f.size > MAX_SCHEDULE_BYTES) throw new Error("That file is too large (limit 200 KB).");
+    return { fileName: name, content: await f.text() };
+  }
+  async function handleScheduleFile(f) {
+    var body; try { body = await readUpload(f); } catch (e) { SA.toast(e.message || "Couldn't read that file.", "bad"); return; }
+    var r = await SA.api("/api/classes/import/preview", { method: "POST", body: body });
+    if (!r.ok) { SA.toast((r.data && r.data.error) || "Couldn't read that schedule.", "bad"); return; }
+    openImportPreview(f.name, r.data.rows || [], r.data.errors || []);
+  }
+
+  // ── drop box: one place to drop a class schedule or a syllabus ──
+  // Drag a file onto a zone (or click it to browse). Schedules create classes; syllabi add
+  // assignments to the list and quizzes/exams to the calendar. Both show a preview first.
+  function dropboxHtml() {
+    function zone(kind, title, blurb, icon) {
+      return '<div class="dz" tabindex="0" role="button" data-dz="' + kind + '" aria-label="' + esc(title) + '">' +
+        '<div class="dz-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor">' + icon + "</svg></div>" +
+        "<div><h3>" + esc(title) + "</h3><p>" + blurb + '</p><div class="dz-types">.docx  .txt  .csv  .ics</div></div></div>';
+    }
+    return '<div class="dropbox">' +
+      zone("schedule", "Class schedule", "Drop your schedule here, or click to browse. Your classes are added with their meeting times.",
+        '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>') +
+      zone("syllabus", "Syllabus", "Drop a syllabus here. Assignments, quizzes and exams are added to your calendar.",
+        '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h6"/>') + "</div>";
+  }
+  function wireDropbox() {
+    root.querySelectorAll("[data-dz]").forEach(function (z) {
+      var isSyl = z.getAttribute("data-dz") === "syllabus";
+      var handler = isSyl ? handleSyllabusFile : handleScheduleFile;
+      var accept = isSyl ? ".docx,.txt,.md" : ".csv,.ics,.txt,.docx";
+      async function go(f) { z.classList.add("busy"); try { await handler(f); } finally { z.classList.remove("busy"); } }
+      z.onclick = function () { pickFile(accept, go); };
+      z.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickFile(accept, go); } };
+      ["dragenter", "dragover"].forEach(function (t) { z.addEventListener(t, function (e) { e.preventDefault(); z.classList.add("over"); }); });
+      ["dragleave", "drop"].forEach(function (t) { z.addEventListener(t, function (e) { e.preventDefault(); z.classList.remove("over"); }); });
+      z.addEventListener("drop", function (e) {
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) go(f); else SA.toast("Drop a file, not text.", "bad");
+      });
+    });
+  }
+
+  // ── syllabus review ──
+  // Preview → the student unticks/edits what was found → "Add" creates assignments (they show on
+  // the calendar by due date) and exam events. Past dates and items already added start unticked.
+  var KIND_LABEL = { assignment: "Assignment", project: "Project", quiz: "Quiz", exam: "Exam" };
+  async function handleSyllabusFile(f) {
+    var body; try { body = await readUpload(f); } catch (e) { SA.toast(e.message || "Couldn't read that file.", "bad"); return; }
+    var now = new Date(), pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    body.localNow = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+    var r = await SA.api("/api/syllabus/preview", { method: "POST", body: body });
+    if (!r.ok) { SA.toast((r.data && r.data.error) || "Couldn't read that syllabus.", "bad"); return; }
+    openSyllabusPreview(f.name, r.data);
+  }
+  function openSyllabusPreview(fileName, data) {
+    var items = data.items || [], cls = data.classRow || null;
+    var newClass = cls && !cls.duplicate;
+    var courseName = (cls && cls.name) || data.name || "";
+    var head = '<div class="syl-head">' +
+      (data.code ? "<span><b>" + esc(data.code) + "</b></span>" : "") +
+      (courseName ? "<span><b>" + esc(courseName) + "</b></span>" : "") +
+      (data.term ? "<span>" + esc(data.term) + "</span>" : "") +
+      (data.instructor ? "<span>" + esc(data.instructor) + "</span>" : "") + "</div>";
+    var addClass = newClass
+      ? '<label class="syl-addclass"><input type="checkbox" id="syl-newclass" checked/> Also add <b>' + esc(courseName || data.code) + "</b> to My Classes" +
+        (cls.days && cls.days.length ? " (" + esc(cls.days.join("/")) + (cls.start ? " " + esc(fmtTime(cls.start)) : "") + ")" : "") + "</label>"
+      : (cls ? '<p class="imp-note">This course is already in My Classes.</p>' : "");
+    var body = '<p class="imp-note">Found <b>' + items.length + "</b> graded item" + (items.length === 1 ? "" : "s") + " in <b>" + esc(fileName) + "</b>. " +
+      "Fix anything below and untick what you don't want. Past dates and items you already have start unticked.</p>" + head + addClass +
+      '<div class="imp-list">' + items.map(function (x, i) {
+        var off = x.duplicate || x.past;
+        var kindSel = '<select data-f="kind">' + Object.keys(KIND_LABEL).map(function (k) { return '<option value="' + k + '"' + (k === x.kind ? " selected" : "") + ">" + KIND_LABEL[k] + "</option>"; }).join("") + "</select>";
+        return '<div class="syl-row' + (off ? " off" : "") + '" data-i="' + i + '">' +
+          '<label class="syl-pick"><input type="checkbox" data-f="pick"' + (off ? "" : " checked") + "/>" +
+            (x.duplicate ? '<span class="tag">Added</span>' : x.past ? '<span class="tag">Past</span>' : "") + "</label>" +
+          '<div class="syl-grid">' +
+            fld("", "Title", '<input data-f="title" value="' + esc(x.title) + '"/>') +
+            fld("", "Type", kindSel) +
+            fld("", "Date", '<input type="date" data-f="date" value="' + esc(x.date) + '"/>') +
+            fld("", "Time", '<input type="time" data-f="time" value="' + esc(x.time || "") + '"/>') +
+          "</div></div>";
+      }).join("") + "</div>";
+    var m = modalShell("Add from syllabus", body, '<button class="btn ghost" data-cancel>Cancel</button><button class="btn" id="syl-go"></button>');
+    m.classList.add("modal-wide"); openModal(m);
+    m.querySelector("[data-cancel]").onclick = closeModal;
+    var go = m.querySelector("#syl-go");
+    function picked() { return m.querySelectorAll('.syl-row [data-f="pick"]:checked').length; }
+    function label() { var n = picked(); go.textContent = "Add " + n + " item" + (n === 1 ? "" : "s"); go.disabled = n === 0; }
+    label();
+    m.querySelector(".imp-list").addEventListener("change", function (e) {
+      var row = e.target.closest(".syl-row"); if (row && e.target.getAttribute("data-f") === "pick") row.classList.toggle("off", !e.target.checked);
+      label();
+    });
+    go.onclick = async function () {
+      var out = [];
+      m.querySelectorAll(".syl-row").forEach(function (rowEl) {
+        if (!rowEl.querySelector('[data-f="pick"]').checked) return;
+        var src = items[+rowEl.getAttribute("data-i")];
+        function v(f) { return rowEl.querySelector('[data-f="' + f + '"]').value.trim(); }
+        out.push({ title: v("title"), kind: v("kind"), date: v("date"), time: v("time"), importance: src.importance || 2, estimatedMinutes: src.estimatedMinutes || 60 });
+      });
+      if (!out.length) return;
+      var nc = m.querySelector("#syl-newclass");
+      var payload = { className: courseName, items: out };
+      if (nc && nc.checked && cls) payload.newClass = cls;
+      go.disabled = true; go.textContent = "Adding…";
+      var r = await SA.api("/api/syllabus/import", { method: "POST", body: payload });
+      if (!r.ok) { SA.toast((r.data && r.data.error) || "Couldn't add those.", "bad"); go.disabled = false; label(); return; }
+      var na = (r.data.assignments || []).length, ne = (r.data.events || []).length, skipped = r.data.skipped || [];
+      var made = [];
+      if (r.data.classCreated) made.push("1 class");
+      if (na) made.push(na + " assignment" + (na === 1 ? "" : "s"));
+      if (ne) made.push(ne + " exam or quiz event" + (ne === 1 ? "" : "s"));
+      SA.toast(made.length ? "Added " + made.join(", ") + " to your calendar." : "Nothing new to add.", made.length ? "good" : "bad");
+      skipped.slice(0, 3).forEach(function (s, i) { setTimeout(function () { SA.toast(s.title + ": " + s.reason, "bad"); }, 500 * (i + 1)); });
+      closeModal(); view.mode = "list"; await loadAll(); route();
+    };
   }
   function openImportPreview(fileName, rows, errors) {
     var newCount = rows.filter(function (x) { return !x.duplicate; }).length;

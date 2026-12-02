@@ -44,6 +44,8 @@ class FakeApi {
     this.dashboard = seed.dashboard || null;
     this.suggestions = seed.suggestions || [];
     this.previewRows = seed.previewRows || null;
+    this.syllabusPreview = seed.syllabusPreview || null;
+    this.syllabusError = seed.syllabusError || null;
     this.rewarded = new Set();
     // Accounts for the auth routes: { email: { name, password, code } }. Codes are
     // stored the way the server compares them (see normCode).
@@ -202,6 +204,20 @@ class FakeApi {
     }
     if (p === "/api/classes/import/preview") {
       return { body: { rows: this.previewRows || [], errors: [] } };
+    }
+    if (p === "/api/syllabus/preview") {
+      if (this.syllabusError) return { status: 400, body: { error: this.syllabusError } };
+      return { body: this.syllabusPreview || { items: [], errors: [] } };
+    }
+    if (p === "/api/syllabus/import") {
+      const made = [], events = [];
+      for (const i of body.items) {
+        if (i.kind === "exam" || i.kind === "quiz") { const e = { id: newId("e"), type: "exam", title: i.title, date: i.date, start: i.time || null, class: body.className }; this.events.push(e); events.push(e); }
+        else { const a = { id: newId("a"), title: i.title, class: body.className, due: i.date, dueTime: i.time || null, status: "active" }; this.assignments.push(a); made.push(a); }
+      }
+      let classCreated = null;
+      if (body.newClass) { classCreated = Object.assign({ id: newId("c"), archived: false, notes: [], resources: [], grades: [] }, body.newClass); this.classes.push(classCreated); }
+      return { body: { assignments: made, events, classCreated, skipped: [] } };
     }
     if (p === "/api/classes/import") {
       const created = body.classes.map((c) => Object.assign({ id: newId("c"), archived: false, notes: [], resources: [], grades: [] }, c));
