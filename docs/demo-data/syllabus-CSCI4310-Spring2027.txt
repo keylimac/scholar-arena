@@ -1,0 +1,25 @@
+CSCI 4310 - Database Systems
+Course Syllabus, Spring 2027
+
+Instructor: Dr. Maria Santos (msantos@example.edu)
+Meets: TR 9:30 AM - 10:45 AM in Gilbert 109
+Office hours: Wednesdays 2-3 PM, Gilbert 214
+
+Grading: Homework 25%, Quizzes 10%, Midterm 25%, Final 25%, Project 15%.
+
+Course schedule
+Week | Date | Topic / Due
+Week 1 | Tue, Jan 12 | Lecture: What is a database?
+Week 2 | Mon, Jan 18 | No class (Martin Luther King Jr. Day)
+Week 2 | Thu, Jan 21 | Homework 1 - ER diagrams due (5%)
+Week 3 | Thu, Jan 28 | Homework 2 - SQL basics due (5%)
+Week 4 | Tue, Feb 2 | Quiz 1 - normal forms (5%)
+Week 5 | Thu, Feb 11 | Homework 3 - joins and subqueries due 11:59 PM (5%)
+Week 6 | Tue, Feb 16 | Midterm exam 6:00 PM (25%)
+Week 8 | Thu, Mar 4 | Project proposal due (5%)
+Week 9 | Mon, Mar 8 | Spring break - no class
+Week 10 | Thu, Mar 18 | Homework 4 - transactions due (5%)
+Week 11 | Tue, Mar 23 | Quiz 2 - indexing (5%)
+Week 13 | Thu, Apr 8 | Homework 5 - NoSQL comparison due (5%)
+Week 14 | Thu, Apr 15 | Final project presentation (20%)
+Week 16 | Tue, Apr 27 | Final exam 8:00 AM (25%)

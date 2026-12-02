@@ -1,0 +1,12 @@
+EAST TENNESSEE STATE UNIVERSITY (MOCK DATA)
+Spring 2027 Class Schedule
+Student: Demo Student    Credit hours: 16
+
+Course          Title                         Days  Time                    Room              Instructor
+CSCI 4310-001   Database Systems              TR    9:30 AM - 10:45 AM    Gilbert 109       Dr. Maria Santos
+MATH 2020-002   Linear Algebra                MWF   10:00 AM - 10:50 AM    Math 3            Prof. Alan Reyes
+BIOL 1120-001   General Biology II            MW    1:00 PM - 2:15 PM     Science Hall 120  Dr. Priya Nair
+PSYC 1310-004   Introduction to Psychology    TR    1:00 PM - 2:15 PM     Johnson 201       Dr. Lena Park
+HIST 1120-003   US History Since 1877         MWF   11:00 AM - 11:50 AM    Humanities 4      Dr. Omar Hayes
+
+Classes begin Monday, January 11, 2027. Finals week begins April 26, 2027.
