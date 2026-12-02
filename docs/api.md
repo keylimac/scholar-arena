@@ -68,3 +68,25 @@ GET `/api/dashboard?localNow=2026-11-25T10:30&days=7` (`days` 1–31, default 7)
 - `summary`: `classesToday`, `assignmentsDueToday`, `assignmentsDueThisRange`, `overdueAssignments`, `studySessionsPlanned`, `studyMinutesPlanned`.
 
 `localNow` is required (400 without it) because the server does not know the student's time zone.
+
+## Schedule and syllabus import (drop box on My Classes)
+
+All of these need a signed-in student and the usual `X-SA-Request: 1` header. Nothing is saved by a preview.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `POST /api/classes/import/preview` | `{ fileName, content }` for `.txt .csv .ics`, or `{ fileName, base64 }` for `.docx` | `{ rows, errors }`; `rows[].duplicate` marks classes already added |
+| `POST /api/classes/import` | `{ classes: [rows from the preview] }` | `{ created, skipped }` |
+| `POST /api/syllabus/preview` | same file fields, plus `localNow` (`yyyy-MM-dd`, the browser's date) | `{ code, name, term, instructor, classRow, items, errors, ignoredLines }` |
+| `POST /api/syllabus/import` | `{ className, items, newClass? }` | `{ assignments, events, classCreated, skipped }` |
+
+A syllabus item is `{ title, kind, date, time?, importance, estimatedMinutes }` with `kind` one of
+`assignment | project | quiz | exam`. Assignments and projects are created as assignments (they show on
+the calendar by due date); quizzes and exams are created as `exam` calendar events. In a preview,
+`past` marks dates before `localNow` and `duplicate` marks items already on the calendar. PDFs are
+refused with a 400 that asks for `.docx` or `.txt`.
+
+## Demo account
+
+`ALLOW_DEMO_SEED=1 dotnet run -- --seed-demo` creates the live-demo student (level 50, 6,000 coins). See
+`docs/demo-data/README.md`.

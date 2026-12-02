@@ -101,6 +101,9 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 
 var app = builder.Build();
 
+// One-shot demo setup: `ALLOW_DEMO_SEED=1 dotnet run -- --seed-demo` creates the level-50 demo student and exits.
+if (args.Contains("--seed-demo")) { Environment.ExitCode = await DemoSeeder.RunAsync(app.Services); return; }
+
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -637,7 +640,11 @@ app.MapPost("/api/classes/import/preview", async (HttpContext ctx, SchedulePrevi
 {
     if (!store.Enabled) return Results.Json(new { error = "Storage unavailable." }, statusCode: 503);
     var who = Student(ctx); if (who is null) return Results.Json(new { error = "Not signed in." }, statusCode: 401);
-    var parsed = ScheduleImporter.Parse(body.FileName, body.Content);
+    // .docx arrives as base64; text formats arrive as text. Either way the parser reads plain text.
+    if (!DocumentText.TryExtract(body.FileName, body.Content, body.Base64, out var text, out var readError))
+        return Results.Json(new { error = readError }, statusCode: 400);
+    var asText = Path.GetExtension(body.FileName ?? "").Equals(".docx", StringComparison.OrdinalIgnoreCase) ? "schedule.txt" : body.FileName;
+    var parsed = ScheduleImporter.Parse(asText, text);
     if (parsed.Rows.Count == 0)
         return Results.Json(new { error = parsed.Errors.FirstOrDefault() ?? "No classes were found in the file.", errors = parsed.Errors }, statusCode: 400);
     ScheduleImporter.MarkDuplicates(parsed.Rows, await store.ListAsync(who, ct));
@@ -658,6 +665,58 @@ app.MapPost("/api/classes/import", async (HttpContext ctx, ScheduleImportRequest
     var created = new List<ClassItem>();
     foreach (var dto in toCreate) created.Add(await store.CreateAsync(who, dto, ct));
     return Results.Json(new { created, skipped });
+});
+
+// ── syllabus upload: parse → preview → confirm ──
+// The drop box in My Classes posts a syllabus (.docx as base64, or text). Preview reads the
+// dated work out of it and writes nothing; the student reviews it, then confirms.
+
+// POST /api/syllabus/preview — { fileName, content?, base64?, localNow } → { code, name, term, instructor,
+// classRow, items, errors, ignoredLines }. Items already on the calendar come back with duplicate = true.
+app.MapPost("/api/syllabus/preview", async (HttpContext ctx, SyllabusPreviewRequest body, AssignmentStore assignments,
+    EventStore events, ClassStore classes, CancellationToken ct) =>
+{
+    if (!assignments.Enabled || !events.Enabled || !classes.Enabled) return Results.Json(new { error = "Storage unavailable." }, statusCode: 503);
+    var who = Student(ctx); if (who is null) return Results.Json(new { error = "Not signed in." }, statusCode: 401);
+    if (!DocumentText.TryExtract(body.FileName, body.Content, body.Base64, out var text, out var readError))
+        return Results.Json(new { error = readError }, statusCode: 400);
+    // The browser sends its own date because the server doesn't know the student's time zone.
+    var today = DateTime.TryParseExact((body.LocalNow ?? "")[..Math.Min(10, (body.LocalNow ?? "").Length)], "yyyy-MM-dd",
+        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : DateTime.UtcNow.Date;
+    var parsed = SyllabusParser.Parse(text, today);
+    if (parsed.Items.Count == 0)
+        return Results.Json(new { error = parsed.Errors.FirstOrDefault() ?? "No dated work was found.", errors = parsed.Errors }, statusCode: 400);
+    SyllabusParser.MarkDuplicates(parsed.Items, await assignments.ListAsync(who, ct), await events.ListAsync(who, ct));
+    if (parsed.ClassRow is not null) ScheduleImporter.MarkDuplicates(new List<ScheduleRow> { parsed.ClassRow }, await classes.ListAsync(who, ct));
+    return Results.Json(parsed);
+});
+
+// POST /api/syllabus/import — { className, items, newClass? } → { assignments, events, classCreated, skipped }.
+// Items are re-validated; ones that already exist are skipped. Assignments and projects show on the
+// calendar on their due date; quizzes and exams are created as calendar events.
+app.MapPost("/api/syllabus/import", async (HttpContext ctx, SyllabusImportRequest body, AssignmentStore assignments,
+    EventStore events, ClassStore classes, CancellationToken ct) =>
+{
+    if (!assignments.Enabled || !events.Enabled || !classes.Enabled) return Results.Json(new { error = "Storage unavailable." }, statusCode: 503);
+    var who = Student(ctx); if (who is null) return Results.Json(new { error = "Not signed in." }, statusCode: 401);
+    if (body.Items is null || body.Items.Count == 0) return Results.Json(new { error = "Choose at least one item to add." }, statusCode: 400);
+    if (body.Items.Count > SyllabusParser.MaxItems) return Results.Json(new { error = $"Add at most {SyllabusParser.MaxItems} items at a time." }, statusCode: 400);
+
+    ClassItem? madeClass = null;
+    var className = (body.ClassName ?? "").Trim();
+    if (body.NewClass is not null)
+    {
+        var (toCreate, _) = ScheduleImporter.PlanImport(new[] { body.NewClass }, await classes.ListAsync(who, ct));
+        if (toCreate.Count == 1) { madeClass = await classes.CreateAsync(who, toCreate[0], ct); className = madeClass.Name; }
+        else if (className == "") className = (body.NewClass.Name ?? "").Trim();
+    }
+
+    var (newAssignments, newEvents, skipped) = SyllabusParser.PlanImport(body.Items, className,
+        await assignments.ListAsync(who, ct), await events.ListAsync(who, ct));
+    var madeAssignments = new List<Assignment>(); var madeEvents = new List<CalEvent>();
+    foreach (var a in newAssignments) madeAssignments.Add(await assignments.CreateAsync(who, a, ct));
+    foreach (var e in newEvents) madeEvents.Add(await events.CreateAsync(who, e, ct));
+    return Results.Json(new { assignments = madeAssignments, events = madeEvents, classCreated = madeClass, skipped });
 });
 
 // ── dashboard ──

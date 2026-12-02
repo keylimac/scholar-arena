@@ -266,6 +266,19 @@ public sealed class GameStore
         return true;
     }
 
+    /// <summary>
+    /// Demo only (see <see cref="DemoSeeder"/>): replaces ONE student's profile and ledger with the given state.
+    /// Refuses any account other than the demo account, so it can't touch real students.
+    /// </summary>
+    public async Task SeedAsync(Profile profile, IEnumerable<LedgerEntry> entries, CancellationToken ct = default)
+    {
+        if (profile.Email != DemoSeeder.Email) throw new InvalidOperationException("SeedAsync only seeds the demo account.");
+        await _profiles.ReplaceOneAsync(x => x.Email == profile.Email, profile, new ReplaceOptions { IsUpsert = true }, ct);
+        await _ledger.DeleteManyAsync(l => l.Email == profile.Email, ct);
+        var list = entries.ToList();
+        if (list.Count > 0) await _ledger.InsertManyAsync(list, cancellationToken: ct);
+    }
+
     /// <summary>Most recent ledger rows for a student, newest first. Optional <paramref name="kind"/> filters to reward/purchase/level-bonus.</summary>
     public async Task<List<LedgerEntry>> LedgerAsync(string email, string? kind, int limit = 50, CancellationToken ct = default)
     {

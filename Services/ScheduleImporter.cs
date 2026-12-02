@@ -34,9 +34,9 @@ public static class ScheduleImporter
     {
         var result = new ScheduleParseResult();
         var ext = Path.GetExtension(fileName ?? "").ToLowerInvariant();
-        if (ext is not (".csv" or ".ics"))
+        if (ext is not (".csv" or ".ics" or ".txt" or ".text" or ".md"))
         {
-            result.Errors.Add("Unsupported file type. Upload a .csv or .ics schedule.");
+            result.Errors.Add("Unsupported file type. Upload a .csv, .ics, .docx or .txt schedule.");
             return result;
         }
         if (string.IsNullOrWhiteSpace(content))
@@ -55,7 +55,9 @@ public static class ScheduleImporter
             return result;
         }
 
-        if (ext == ".csv") ParseCsv(content, result); else ParseIcs(content, result);
+        if (ext == ".csv") ParseCsv(content, result);
+        else if (ext == ".ics") ParseIcs(content, result);
+        else ParseText(content, result);
 
         result.Rows = MergeSameCourse(result.Rows);
         if (result.Rows.Count > MaxRows)
@@ -175,6 +177,88 @@ public static class ScheduleImporter
         }
         if (cur.Length > 0 || fields.Count > 0) { fields.Add(cur.ToString()); lines.Add(new CsvLine(startLine, fields)); }
         return lines;
+    }
+
+    // ─────────────────────────────── plain text (.txt / text from .docx) ───────────────────────────────
+    //
+    // Registrar-style schedules, one class per line (columns separated by spaces, tabs or "|"):
+    //   CSCI 4250-001  Software Engineering I   TR 9:30 AM - 10:45 AM   Gilbert 109   Dr. Example
+    // A line needs a days + time range to count as a class; headings and other lines are ignored.
+
+    private static readonly Regex CodePrefix = new(
+        @"^\s*([A-Za-z]{2,5}\s?-?\d{3,4}[A-Za-z]?(?:-\d{1,3})?)\b[\s:.\-–|]*", RegexOptions.Compiled);
+
+    private static readonly Regex TimeRange = new(
+        @"(?<![\d:])(\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?)\s*(?:-|–|—|\bto\b)\s*(\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?)(?![\d])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static void ParseText(string content, ScheduleParseResult result)
+    {
+        int lineNo = 0;
+        foreach (var raw in content.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            lineNo++;
+            var line = raw.Replace("\t", "  ").Replace("|", "  ").Trim();
+            if (line.Length < 8) continue;
+            if (!TryParseMeeting(line, out var days, out var start, out var end, out var before, out var after)) continue;
+
+            var row = new ScheduleRow { Line = lineNo, Days = days, Start = start, End = end };
+            var m = CodePrefix.Match(before);
+            if (m.Success) { row.Code = m.Groups[1].Value.Trim(); before = before[m.Length..]; }
+            row.Name = before.Trim(' ', '-', '–', ':', ',', '.');
+            if (row.Name == "") row.Name = row.Code;
+
+            // Whatever follows the time is a room and/or an instructor.
+            foreach (var chunk in Regex.Split(after.Trim(), @"\s{2,}|\s[-–]\s|;").Select(c => c.Trim(' ', ',', '-', '–')).Where(c => c != ""))
+            {
+                if (Regex.IsMatch(chunk, @"^(?i:dr|prof|professor|mr|mrs|ms|instructor)\b\.?")) { if (row.Instructor == "") row.Instructor = Regex.Replace(chunk, @"(?i)^instructor:?\s*", ""); }
+                else if (row.Location == "") row.Location = chunk;
+            }
+            Finish(row, new List<string>(), result);
+        }
+    }
+
+    /// <summary>
+    /// Finds a "days + time range" meeting in a line of text, e.g. "TR 9:30 AM - 10:45 AM" or
+    /// "MWF 1:00-1:50 PM". <paramref name="before"/> / <paramref name="after"/> are the text on
+    /// either side of the meeting (before excludes the day letters). Shared with the syllabus parser.
+    /// </summary>
+    public static bool TryParseMeeting(string line, out List<string> days, out string start, out string end,
+        out string before, out string after)
+    {
+        days = new(); start = end = before = after = "";
+        foreach (Match m in TimeRange.Matches(line))
+        {
+            var s = m.Groups[1].Value.Trim(); var e = m.Groups[2].Value.Trim();
+            // Avoid matching things like "4250-001": the end must have minutes or am/pm.
+            if (!Regex.IsMatch(e, @"[:ap]", RegexOptions.IgnoreCase)) continue;
+
+            // Walk backwards over the words just before the time and keep the ones that are day names.
+            var head = line[..m.Index].TrimEnd();
+            var dayWords = new List<string>();
+            int cut = head.Length;
+            var tokens = Regex.Matches(head, @"\S+").Cast<Match>().ToList();
+            for (int i = tokens.Count - 1; i >= 0; i--)
+            {
+                var t = tokens[i].Value.Trim(',', '.', ';', '(', ')', ':');
+                if (t.Length > 0 && t.Length <= 20 && TryParseDays(t, out var d) && d.Count > 0 &&
+                    !t.Equals("online", StringComparison.OrdinalIgnoreCase)) { dayWords.Insert(0, t); cut = tokens[i].Index; }
+                else break;
+            }
+            if (dayWords.Count == 0) continue;
+            if (!TryParseDays(string.Join(" ", dayWords), out days) || days.Count == 0) continue;
+
+            var probs = new List<string>();
+            var row = new ScheduleRow();
+            ApplyTimes(row, s, e, probs);
+            if (probs.Count > 0 || row.Start == null || row.End == null) { days = new(); continue; }
+            start = row.Start; end = row.End;
+            before = head[..cut].TrimEnd();
+            after = line[(m.Index + m.Length)..];
+            return true;
+        }
+        days = new();
+        return false;
     }
 
     // ─────────────────────────────── ICS ───────────────────────────────
@@ -526,5 +610,5 @@ public sealed class ScheduleParseResult
 }
 
 public sealed record ImportSkip(string Name, string Reason);
-public sealed record SchedulePreviewRequest(string? FileName, string? Content);
+public sealed record SchedulePreviewRequest(string? FileName, string? Content, string? Base64 = null);
 public sealed record ScheduleImportRequest(List<ScheduleRow>? Classes);
