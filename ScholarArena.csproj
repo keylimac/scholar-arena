@@ -7,6 +7,10 @@
     <RootNamespace>ScholarArena</RootNamespace>
     <AssemblyName>ScholarArena</AssemblyName>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Test projects, the UI test tooling and the unused Node scaffold live inside this
+         folder; keep their files (bin/obj, package.json, node_modules…) out of the web app's
+         build and publish output. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;apps/**;packages/**;node_modules/**;out/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
